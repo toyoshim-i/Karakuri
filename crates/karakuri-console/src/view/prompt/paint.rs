@@ -232,9 +232,6 @@ pub fn prompt_into(
     state: &PromptState,
     _is_focused: bool,
 ) {
-    use egui::epaint::text::TextFormat;
-    use egui::text::LayoutJob;
-
     let head = head_box(bay_rect);
     let body_top = head.max.y;
     if body_top >= bay_rect.max.y {
@@ -454,8 +451,10 @@ pub fn prompt_into(
                             });
                         }
 
-                        // Render each terminal row with formatted ANSI spans, visible cursor, and inline IME preedit
+                        // Render each terminal row with grid-aligned monospace cells, visible cursor, and inline IME preedit
                         let total_rows = cell_rows.len().max(cursor.0 + 1);
+                        let line_w = (cols as f32 * char_w).max(body_rect.width() - 8.0);
+
                         for r_idx in 0..total_rows {
                             let empty_row = Vec::new();
                             let row = cell_rows.get(r_idx).unwrap_or(&empty_row);
@@ -471,37 +470,32 @@ pub fn prompt_into(
                                 row.len()
                             };
 
-                            let mut job = LayoutJob::default();
-                            let mut current_span = String::new();
-                            let mut current_format: Option<TextFormat> = None;
+                            let (line_rect, _resp) = ui.allocate_exact_size(
+                                egui::vec2(line_w, row_h),
+                                egui::Sense::hover(),
+                            );
 
-                            for c_idx in 0..max_col {
-                                // Inline IME preedit composition rendering at cursor position
-                                if has_preedit && c_idx == cursor.1 {
-                                    if let Some(ref preedit_str) = active_preedit {
-                                        if let Some(active_fmt) = current_format.take() {
-                                            if !current_span.is_empty() {
-                                                job.append(&current_span, 0.0, active_fmt);
-                                                current_span.clear();
-                                            }
-                                        }
-                                        let preedit_fmt = TextFormat {
-                                            font_id: font_id.clone(),
-                                            color: pal.mint,
-                                            background: tint(pal.mint, 40),
-                                            underline: Stroke::new(1.5, pal.mint),
-                                            ..Default::default()
-                                        };
-                                        job.append(preedit_str, 0.0, preedit_fmt);
-                                    }
-                                }
+                            if !ui.is_rect_visible(line_rect) {
+                                continue;
+                            }
 
+                            let painter = ui.painter_at(line_rect);
+
+                            let mut c_idx = 0;
+                            while c_idx < max_col {
                                 if c_idx < row.len() && row[c_idx].is_continuation() {
-                                    // Continuation cell of a double-width character:
-                                    // The leading cell already occupies two monospace glyph columns,
-                                    // so skip emitting an extra glyph to prevent unwanted spaces and drift.
+                                    c_idx += 1;
                                     continue;
                                 }
+
+                                let is_wide =
+                                    c_idx + 1 < row.len() && row[c_idx + 1].is_continuation();
+                                let cell_w = if is_wide { 2.0 * char_w } else { char_w };
+                                let cell_x = line_rect.min.x + 4.0 + c_idx as f32 * char_w;
+                                let cell_rect = Rect::from_min_size(
+                                    Pos2::new(cell_x, line_rect.min.y),
+                                    egui::vec2(cell_w, row_h),
+                                );
 
                                 let (ch, cell_style) = if c_idx < row.len() {
                                     (row[c_idx].ch, row[c_idx].style)
@@ -509,32 +503,20 @@ pub fn prompt_into(
                                     (' ', Default::default())
                                 };
 
-                                let is_wide =
-                                    c_idx + 1 < row.len() && row[c_idx + 1].is_continuation();
                                 let is_cursor_cell = is_cursor_row
                                     && (c_idx == cursor.1 || (is_wide && c_idx + 1 == cursor.1));
 
-                                let mut format = TextFormat {
-                                    font_id: font_id.clone(),
-                                    color: cell_style.fg.unwrap_or(pal.text),
-                                    background: cell_style.bg.unwrap_or(egui::Color32::TRANSPARENT),
-                                    italics: cell_style.italic,
-                                    underline: if cell_style.underline {
-                                        Stroke::new(1.0, cell_style.fg.unwrap_or(pal.text))
-                                    } else {
-                                        Stroke::NONE
-                                    },
-                                    ..Default::default()
-                                };
+                                let mut fg = cell_style.fg.unwrap_or(pal.text);
+                                let mut bg = cell_style.bg.unwrap_or(egui::Color32::TRANSPARENT);
 
                                 if cell_style.invert {
-                                    std::mem::swap(&mut format.color, &mut format.background);
-                                    if format.color == egui::Color32::TRANSPARENT {
-                                        format.color = pal.panel;
+                                    std::mem::swap(&mut fg, &mut bg);
+                                    if fg == egui::Color32::TRANSPARENT {
+                                        fg = pal.panel;
                                     }
                                 }
                                 if cell_style.dim {
-                                    format.color = pal.dim;
+                                    fg = pal.dim;
                                 }
 
                                 // In light themes (e.g. DAY), bright gray or white text is unreadable against white backgrounds.
@@ -542,23 +524,22 @@ pub fn prompt_into(
                                 let is_light_theme = pal.panel.r() > 128
                                     && pal.panel.g() > 128
                                     && pal.panel.b() > 128;
-                                if is_light_theme && format.background == egui::Color32::TRANSPARENT
-                                {
-                                    let lum = 0.299 * format.color.r() as f32
-                                        + 0.587 * format.color.g() as f32
-                                        + 0.114 * format.color.b() as f32;
+                                if is_light_theme && bg == egui::Color32::TRANSPARENT {
+                                    let lum = 0.299 * fg.r() as f32
+                                        + 0.587 * fg.g() as f32
+                                        + 0.114 * fg.b() as f32;
                                     if lum > 190.0 {
-                                        format.color = pal.text;
+                                        fg = pal.text;
                                     }
                                 }
 
                                 if is_cursor_cell && !has_preedit {
                                     if is_captured {
-                                        format.background = pal.mint;
-                                        format.color = pal.panel;
+                                        bg = pal.mint;
+                                        fg = pal.panel;
                                     } else {
-                                        format.background = tint(pal.dim, 90);
-                                        format.color = pal.text;
+                                        bg = tint(pal.dim, 90);
+                                        fg = pal.text;
                                     }
                                 }
 
@@ -568,42 +549,74 @@ pub fn prompt_into(
                                         || (is_wide
                                             && is_cell_selected(r_idx, c_idx + 1, start, end))
                                 }) {
-                                    format.background = pal.mint;
-                                    format.color = pal.panel;
+                                    bg = pal.mint;
+                                    fg = pal.panel;
                                 }
 
-                                if let Some(ref active_fmt) = current_format {
-                                    if active_fmt == &format {
-                                        current_span.push(ch);
-                                    } else {
-                                        job.append(&current_span, 0.0, active_fmt.clone());
-                                        current_span.clear();
-                                        current_span.push(ch);
-                                        current_format = Some(format);
+                                // 1. Paint cell background fill if non-transparent
+                                if bg != egui::Color32::TRANSPARENT {
+                                    painter.rect_filled(cell_rect, 0.0, bg);
+                                }
+
+                                // 2. Paint underline decoration
+                                if cell_style.underline {
+                                    painter.line_segment(
+                                        [
+                                            Pos2::new(cell_rect.min.x, cell_rect.max.y - 1.0),
+                                            Pos2::new(cell_rect.max.x, cell_rect.max.y - 1.0),
+                                        ],
+                                        Stroke::new(1.0, fg),
+                                    );
+                                }
+
+                                // 3. Paint text glyph centered in its 1-cell or 2-cell slot
+                                if ch != ' ' && ch != '\0' {
+                                    let center_x = cell_rect.center().x;
+                                    let top_y = cell_rect.min.y;
+                                    painter.text(
+                                        Pos2::new(center_x, top_y),
+                                        egui::Align2::CENTER_TOP,
+                                        ch.to_string(),
+                                        font_id.clone(),
+                                        fg,
+                                    );
+                                }
+
+                                // 4. Paint inline IME preedit composition at cursor position
+                                if has_preedit && c_idx == cursor.1 {
+                                    if let Some(ref preedit_str) = active_preedit {
+                                        let preedit_len = preedit_str.chars().count();
+                                        let preedit_w = preedit_len as f32 * char_w;
+                                        let preedit_rect = Rect::from_min_size(
+                                            Pos2::new(cell_x, line_rect.min.y),
+                                            egui::vec2(preedit_w, row_h),
+                                        );
+                                        painter.rect_filled(preedit_rect, 0.0, tint(pal.mint, 40));
+                                        painter.line_segment(
+                                            [
+                                                Pos2::new(
+                                                    preedit_rect.min.x,
+                                                    preedit_rect.max.y - 1.0,
+                                                ),
+                                                Pos2::new(
+                                                    preedit_rect.max.x,
+                                                    preedit_rect.max.y - 1.0,
+                                                ),
+                                            ],
+                                            Stroke::new(1.5, pal.mint),
+                                        );
+                                        painter.text(
+                                            Pos2::new(cell_x, line_rect.min.y),
+                                            egui::Align2::LEFT_TOP,
+                                            preedit_str,
+                                            font_id.clone(),
+                                            pal.mint,
+                                        );
                                     }
-                                } else {
-                                    current_span.push(ch);
-                                    current_format = Some(format);
                                 }
-                            }
 
-                            if let Some(active_fmt) = current_format {
-                                if !current_span.is_empty() {
-                                    job.append(&current_span, 0.0, active_fmt);
-                                }
+                                c_idx += if is_wide { 2 } else { 1 };
                             }
-
-                            if job.text.is_empty() {
-                                job.append(
-                                    " ",
-                                    0.0,
-                                    TextFormat {
-                                        font_id: font_id.clone(),
-                                        ..Default::default()
-                                    },
-                                );
-                            }
-                            ui.add(egui::Label::new(job).selectable(false));
                         }
                     }
                 }

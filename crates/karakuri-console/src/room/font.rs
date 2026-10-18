@@ -44,10 +44,13 @@ pub fn font_definitions_with_cjk(bytes: Vec<u8>) -> egui::FontDefinitions {
         return egui::FontDefinitions::default();
     }
     let mut fonts = egui::FontDefinitions::default();
-    fonts.font_data.insert(
-        "cjk_fallback".to_string(),
-        Arc::new(egui::FontData::from_owned(bytes)),
-    );
+    let mut font_data = egui::FontData::from_owned(bytes);
+    // Align optical center with Latin monospace: shift CJK baseline down to counter
+    // the lack of descender space in square em-boxes, preventing Latin from looking sunken.
+    font_data.tweak.y_offset_factor = 0.09;
+    fonts
+        .font_data
+        .insert("cjk_fallback".to_string(), Arc::new(font_data));
     fonts
         .families
         .entry(egui::FontFamily::Monospace)

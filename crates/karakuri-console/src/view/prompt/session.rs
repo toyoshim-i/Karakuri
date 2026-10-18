@@ -162,15 +162,20 @@ impl TerminalSession {
             .spawn(move || {
                 let mut reader = reader;
                 let mut buf = [0u8; 1024];
+                let mut pending = Vec::new();
                 while let Ok(n) = reader.read(&mut buf) {
                     if n == 0 {
                         break;
                     }
-                    let chunk = String::from_utf8_lossy(&buf[..n]);
                     if let Ok(mut sb) = scrollback_clone.lock() {
-                        for c in chunk.chars() {
+                        decode_utf8_stream(&mut pending, &buf[..n], |c| {
                             sb.push_char(c);
-                        }
+                        });
+                    }
+                }
+                if !pending.is_empty() {
+                    if let Ok(mut sb) = scrollback_clone.lock() {
+                        sb.push_char(std::char::REPLACEMENT_CHARACTER);
                     }
                 }
 
@@ -541,5 +546,68 @@ impl SessionManager {
     pub fn restart(&self, selection: &CliSelection) -> Option<Arc<TerminalSession>> {
         self.remove(selection);
         self.get_or_spawn(selection)
+    }
+}
+
+/// Progressively decodes chunks of bytes as UTF-8 into characters, buffering incomplete trailing sequences.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn decode_utf8_stream(pending: &mut Vec<u8>, chunk: &[u8], mut on_char: impl FnMut(char)) {
+    pending.extend_from_slice(chunk);
+    let mut consumed = 0;
+    while consumed < pending.len() {
+        match std::str::from_utf8(&pending[consumed..]) {
+            Ok(valid_str) => {
+                for c in valid_str.chars() {
+                    on_char(c);
+                }
+                consumed = pending.len();
+                break;
+            }
+            Err(e) => {
+                let valid_len = e.valid_up_to();
+                if valid_len > 0 {
+                    if let Ok(valid_chunk) =
+                        std::str::from_utf8(&pending[consumed..consumed + valid_len])
+                    {
+                        for c in valid_chunk.chars() {
+                            on_char(c);
+                        }
+                    }
+                    consumed += valid_len;
+                }
+                if let Some(error_len) = e.error_len() {
+                    on_char(std::char::REPLACEMENT_CHARACTER);
+                    consumed += error_len;
+                } else {
+                    // Incomplete sequence at buffer boundary; leave in pending
+                    break;
+                }
+            }
+        }
+    }
+    pending.drain(..consumed);
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_decode_utf8_stream_split_multibyte() {
+        let mut pending = Vec::new();
+        let mut decoded = String::new();
+
+        // "れ" in UTF-8 is [0xE3, 0x82, 0x8C] (3 bytes)
+        // Split across two chunks: chunk 1 has first 2 bytes, chunk 2 has last byte + "ば" (3 bytes)
+        let chunk1 = [0xE3, 0x82];
+        let chunk2 = [0x8C, 0xE3, 0x81, 0xB0]; // "れ" last byte + "ば"
+
+        decode_utf8_stream(&mut pending, &chunk1, |c| decoded.push(c));
+        assert_eq!(decoded, ""); // Should wait for complete sequence, not emit '' (tofu)
+        assert_eq!(pending, vec![0xE3, 0x82]);
+
+        decode_utf8_stream(&mut pending, &chunk2, |c| decoded.push(c));
+        assert_eq!(decoded, "れば");
+        assert!(pending.is_empty());
     }
 }
