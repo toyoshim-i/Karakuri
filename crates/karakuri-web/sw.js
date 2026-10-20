@@ -52,25 +52,36 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Same-origin assets: Stale-While-Revalidate with Cache-First fallback for offline resilience
+  // Same-origin assets: Network-First with Cache fallback for offline resilience.
+  // Evicts older content-hashed JS/WASM bundle entries when a new bundle is cached.
   event.respondWith(
-    caches.match(req).then((cached) => {
-      const fetchPromise = fetch(req).then((networkRes) => {
-        if (networkRes && networkRes.status === 200) {
-          const resClone = networkRes.clone();
-          caches.open(CACHE_NAME).then((cache) => {
-            cache.put(req, resClone);
-          });
-        }
-        return networkRes;
-      }).catch((err) => {
+    fetch(req).then((networkRes) => {
+      if (networkRes && networkRes.status === 200) {
+        const resClone = networkRes.clone();
+        caches.open(CACHE_NAME).then(async (cache) => {
+          await cache.put(req, resClone);
+          const match = url.pathname.match(/\/karakuri-web-([a-f0-9]+)(?:_bg\.wasm|\.js)$/);
+          if (match) {
+            const activeHash = match[1];
+            const keys = await cache.keys();
+            for (const keyReq of keys) {
+              const keyPath = new URL(keyReq.url).pathname;
+              const keyMatch = keyPath.match(/\/karakuri-web-([a-f0-9]+)(?:_bg\.wasm|\.js)$/);
+              if (keyMatch && keyMatch[1] !== activeHash) {
+                await cache.delete(keyReq);
+              }
+            }
+          }
+        });
+      }
+      return networkRes;
+    }).catch((err) => {
+      return caches.match(req).then((cached) => {
         if (cached) {
           return cached;
         }
         throw err;
       });
-
-      return cached || fetchPromise;
     })
   );
 });
