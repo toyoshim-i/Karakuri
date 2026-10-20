@@ -1,8 +1,6 @@
 use super::*;
 use crate::view::widgets::card::{card_row_text, popup_card};
-use crate::view::widgets::glyph::chevron_down;
-#[cfg(target_arch = "wasm32")]
-use crate::view::widgets::glyph::{CHEVRON_H, CHEVRON_W};
+use crate::view::widgets::glyph::{chevron_down, CHEVRON_H, CHEVRON_W};
 use egui::vec2;
 use karakuri_layout::Point;
 
@@ -516,19 +514,18 @@ pub fn outputs_with_plugin_details(
     };
     let widths: [f32; TOTAL_CHIPS] = std::array::from_fn(|i| measure_text(chip_words[i]));
 
-    #[cfg(target_arch = "wasm32")]
     let xr_info = (plugin_available && plugin_name == Some("WebXR"))
         .then(|| (xr_mode, xr_menu_open, measure_text(xr_mode.label())));
 
     #[cfg(target_arch = "wasm32")]
-    let share_w = measure_text(SHARE_LABEL) + size::PILL_PAD_X * 2.0;
-    #[cfg(target_arch = "wasm32")]
-    let logs_w = measure_text(LOGS_LABEL) + size::PILL_PAD_X * 2.0;
-
-    #[cfg(target_arch = "wasm32")]
-    let row_opt = outputs_row(row, viewport, label, pill, widths, share_w, logs_w, xr_info);
+    let actions = Some((
+        measure_text(SHARE_LABEL) + size::PILL_PAD_X * 2.0,
+        measure_text(LOGS_LABEL) + size::PILL_PAD_X * 2.0,
+    ));
     #[cfg(not(target_arch = "wasm32"))]
-    let row_opt = outputs_row(row, viewport, label, pill, widths);
+    let actions = None;
+
+    let row_opt = outputs_row(row, viewport, label, pill, widths, actions, xr_info);
 
     row_opt.map(
         |OutputsRow {
@@ -595,18 +592,20 @@ struct OutputsRow {
     logs: Option<Rect>,
 }
 
-#[cfg(target_arch = "wasm32")]
-#[allow(clippy::too_many_arguments)]
 fn outputs_row(
     row: Rect,
     viewport: Rect,
     label_w: f32,
     pill_w: f32,
     name_w: [f32; TOTAL_CHIPS],
-    share_w: f32,
-    logs_w: f32,
+    actions: Option<(f32, f32)>,
     xr_info: Option<(XrSessionMode, bool, f32)>,
 ) -> Option<OutputsRow> {
+    #[cfg(target_arch = "wasm32")]
+    const PLUGIN_0_CHIP_INDEX: usize = 3;
+    #[cfg(not(target_arch = "wasm32"))]
+    const PLUGIN_0_CHIP_INDEX: usize = 2;
+
     let mid = row.center().y;
     let label = Rect::from_min_size(
         Pos2::new(row.min.x + size::OUTPUTS_PAD_X, mid - size::HEAD_SIZE * 0.5),
@@ -637,8 +636,8 @@ fn outputs_row(
         );
         chips[i] = (chip, dot);
 
-        // After chip 3 (WebXR plugin), insert WebXR presentation mode pill if configured.
-        if i == 3 {
+        // After the primary plugin chip, insert WebXR presentation mode pill if configured.
+        if i == PLUGIN_0_CHIP_INDEX {
             if let Some((mode, open, text_w)) = xr_info {
                 let pill_w = size::PILL_PAD_X * 2.0 + text_w + size::SINK_GAP + CHEVRON_W;
                 let pill_rect = Rect::from_min_size(
@@ -692,17 +691,23 @@ fn outputs_row(
         }
     }
 
-    let right = row.max.x - size::OUTPUTS_PAD_X;
-    let share_x = (right - logs_w - size::OUTPUTS_GAP - share_w).max(x + size::OUTPUTS_GAP);
-    let logs_x = share_x + share_w + size::OUTPUTS_GAP;
-    let share_pill = Rect::from_min_size(
-        Pos2::new(share_x, mid - size::PILL_H * 0.5),
-        vec2(share_w, size::PILL_H),
-    );
-    let logs_pill = Rect::from_min_size(
-        Pos2::new(logs_x, mid - size::PILL_H * 0.5),
-        vec2(logs_w, size::PILL_H),
-    );
+    let (share, logs) = match actions {
+        Some((share_w, logs_w)) => {
+            let right = row.max.x - size::OUTPUTS_PAD_X;
+            let share_x = (right - logs_w - size::OUTPUTS_GAP - share_w).max(x + size::OUTPUTS_GAP);
+            let logs_x = share_x + share_w + size::OUTPUTS_GAP;
+            let share_pill = Rect::from_min_size(
+                Pos2::new(share_x, mid - size::PILL_H * 0.5),
+                vec2(share_w, size::PILL_H),
+            );
+            let logs_pill = Rect::from_min_size(
+                Pos2::new(logs_x, mid - size::PILL_H * 0.5),
+                vec2(logs_w, size::PILL_H),
+            );
+            (Some(share_pill), Some(logs_pill))
+        }
+        None => (None, None),
+    };
 
     if !row.contains_rect(chips[0].0) {
         return None;
@@ -714,59 +719,8 @@ fn outputs_row(
         mcp,
         chips,
         xr_pill,
-        share: Some(share_pill),
-        logs: Some(logs_pill),
-    })
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-fn outputs_row(
-    row: Rect,
-    _viewport: Rect,
-    label_w: f32,
-    pill_w: f32,
-    name_w: [f32; TOTAL_CHIPS],
-) -> Option<OutputsRow> {
-    let mid = row.center().y;
-    let label = Rect::from_min_size(
-        Pos2::new(row.min.x + size::OUTPUTS_PAD_X, mid - size::HEAD_SIZE * 0.5),
-        egui::vec2(label_w, size::HEAD_SIZE),
-    );
-    let mcp = Rect::from_min_size(
-        Pos2::new(label.max.x + size::OUTPUTS_GAP, mid - size::PILL_H * 0.5),
-        egui::vec2(pill_w, size::PILL_H),
-    );
-    let mut x = mcp.max.x;
-    let mut chips: [(Rect, Rect); TOTAL_CHIPS] = [(Rect::ZERO, Rect::ZERO); TOTAL_CHIPS];
-
-    for i in 0..TOTAL_CHIPS {
-        let chip = Rect::from_min_size(
-            Pos2::new(x + size::OUTPUTS_GAP, mid - size::SINK_H * 0.5),
-            egui::vec2(
-                size::SINK_PAD_X * 2.0 + size::SINK_DOT + size::SINK_GAP + name_w[i],
-                size::SINK_H,
-            ),
-        );
-        x = chip.max.x;
-        let dot = Rect::from_center_size(
-            Pos2::new(chip.min.x + size::SINK_PAD_X + size::SINK_DOT * 0.5, mid),
-            egui::vec2(size::SINK_DOT, size::SINK_DOT),
-        );
-        chips[i] = (chip, dot);
-    }
-
-    if !row.contains_rect(chips[0].0) {
-        return None;
-    }
-
-    Some(OutputsRow {
-        strip: row,
-        label,
-        mcp,
-        chips,
-        xr_pill: None,
-        share: None,
-        logs: None,
+        share,
+        logs,
     })
 }
 
