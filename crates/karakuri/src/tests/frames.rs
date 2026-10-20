@@ -706,3 +706,71 @@ fn a_reading_is_read_off_the_cards_and_never_off_a_compile() {
 
     std::fs::remove_dir_all(&root).expect("clean up");
 }
+
+#[test]
+fn run_frame_without_surface_continues_when_projector_is_open_or_capture_is_pending() {
+    assert!(
+        run_frame_without_surface(true, false),
+        "projector open must continue the frame without a window surface"
+    );
+    assert!(
+        run_frame_without_surface(false, true),
+        "capture pending must continue the frame without a window surface"
+    );
+    assert!(
+        run_frame_without_surface(true, true),
+        "both projector open and capture pending must continue"
+    );
+    assert!(
+        !run_frame_without_surface(false, false),
+        "neither projector open nor capture pending must return early"
+    );
+}
+
+#[test]
+fn handle_redraw_requested_drains_captures_and_checks_run_frame_without_surface_before_early_return(
+) {
+    let redraw_src = include_str!("../app/handler/redraw.rs");
+    let get_tex_idx = redraw_src
+        .find("gfx.surface.get_current_texture()")
+        .expect("redraw.rs calls get_current_texture");
+    let drain_idx = redraw_src
+        .find("m.captures().collect()")
+        .expect("redraw.rs drains captures");
+    assert!(
+        drain_idx < get_tex_idx,
+        "captures must be drained before get_current_texture() so occluded windows still step and capture"
+    );
+
+    let after_tex = &redraw_src[get_tex_idx..];
+    let compose_idx = after_tex
+        .find("let composed = compose(")
+        .expect("redraw.rs calls compose");
+    let between = &after_tex[..compose_idx];
+    assert!(
+        between.contains("run_frame_without_surface(gfx.projector.is_some(), !captures.is_empty())"),
+        "handle_redraw_requested must call run_frame_without_surface before early return on unacquired surface"
+    );
+}
+
+#[test]
+fn handle_redraw_requested_passes_selected_resolution_to_engine_aim() {
+    let redraw_src = include_str!("../app/handler/redraw.rs");
+    let sel_idx = redraw_src
+        .find("self.readout.view.selected_resolution()")
+        .expect("redraw.rs reads selected_resolution()");
+    let aim_idx = redraw_src
+        .find("gfx.engine.aim(")
+        .expect("redraw.rs calls gfx.engine.aim");
+    assert!(
+        sel_idx < aim_idx,
+        "selected_resolution() must be computed before gfx.engine.aim"
+    );
+    let call_slice = &redraw_src[aim_idx..];
+    let end_call = call_slice.find(");").expect("end of engine.aim call");
+    let args = &call_slice[..end_call];
+    assert!(
+        args.contains("selected_res"),
+        "gfx.engine.aim must receive selected_res derived from selected_resolution()"
+    );
+}

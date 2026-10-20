@@ -262,6 +262,33 @@ mod wire_tests {
         }
     }
 
+    /// Verifies statically that `Live::frame` drains `mcp.captures()` and dispatches them via `karakuri_environment::render`.
+    #[test]
+    fn a_frame_captures_images_a_client_asked_for() {
+        let source = include_str!("../live/mod.rs");
+        let body = source
+            .split_once("\n    pub(crate) fn frame(&mut self) {")
+            .expect("`Live::frame` is no longer spelled that way")
+            .1;
+        let code: Vec<&str> = body
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .collect();
+        let code = code.join("\n");
+        for call in [
+            "m.captures().collect()",
+            "karakuri_environment::render::prepare_captures(",
+            "karakuri_environment::render::render_captures(",
+            "karakuri_environment::render::dispatch_capture_jobs(",
+            "steps_taken()",
+        ] {
+            assert!(
+                code.contains(call),
+                "`Live::frame` does not call `{call}`: a `capture_frame` call on `karakuri-cli --mcp` would time out"
+            );
+        }
+    }
+
     // -- over the socket -------------------------------------------------
 
     /// One tool call, over TCP exactly as a client makes it. The answer is the

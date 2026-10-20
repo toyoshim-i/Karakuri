@@ -284,7 +284,12 @@ impl Engine {
         let target_size = target_render_size(selected_res, stereo_eye);
         if let Some(at) = target_size {
             if at != self.present.size() {
-                println!("render size: {}x{} (Program bay selection)", at.0, at.1);
+                let source = if stereo_eye.is_some() {
+                    "WebXR eye"
+                } else {
+                    "Program bay selection"
+                };
+                println!("render size: {}x{} ({source})", at.0, at.1);
                 self.present.resize(&gpu.device, &gpu.queue, at.0, at.1);
                 self.deck.resize(&gpu.device, at.0, at.1);
                 // Recreate preview bind groups for newly allocated slot views on resize (P-0094).

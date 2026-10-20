@@ -30,7 +30,6 @@ impl App {
                 return;
             }
         }
-        self.frame_drawn_at = Some(now);
 
         #[cfg(target_arch = "wasm32")]
         {
@@ -86,6 +85,14 @@ impl App {
         }
         // Drain recording start/stop results and update recording pill status for this frame.
         self.recording.finished();
+        // Drain pending frame capture requests before surface acquisition so occluded windows
+        // still step the deck, swap completed builds, and render the requested capture (ADR-0396).
+        let captures: Vec<karakuri_mcp::CaptureRequest> = self
+            .keeping
+            .mcp
+            .as_ref()
+            .map(|m| m.captures().collect())
+            .unwrap_or_default();
         let waited = Instant::now();
         let acquired = gfx.surface.get_current_texture();
         let waited = waited.elapsed();
@@ -100,9 +107,7 @@ impl App {
                     self.costs.owes();
                     gfx.window.request_redraw();
                 }
-                Missed::Idle => {
-                    gfx.window.request_redraw();
-                }
+                Missed::Idle => {}
                 Missed::Fault => {
                     if !self.faulted {
                         self.faulted = true;
@@ -113,10 +118,7 @@ impl App {
                     }
                 }
             }
-            if gfx.projector.is_none() {
-                if !self.faulted {
-                    gfx.window.request_redraw();
-                }
+            if !run_frame_without_surface(gfx.projector.is_some(), !captures.is_empty()) {
                 return;
             }
             None
@@ -126,14 +128,14 @@ impl App {
                 wgpu::CurrentSurfaceTexture::Success(frame)
                 | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => Some(frame),
                 _ => {
-                    if gfx.projector.is_none() {
-                        gfx.window.request_redraw();
+                    if !run_frame_without_surface(gfx.projector.is_some(), !captures.is_empty()) {
                         return;
                     }
                     None
                 }
             }
         };
+        self.frame_drawn_at = Some(now);
 
         let mut cost = Cost {
             wait: waited,
@@ -439,12 +441,6 @@ impl App {
         // Borrow held store reference before borrowing gfx to resolve chain slot procedures.
         let held = &*self.held;
         let presets_dir = self.presets.as_ref().map(|p| p.dir.clone());
-        let captures: Vec<karakuri_mcp::CaptureRequest> = self
-            .keeping
-            .mcp
-            .as_ref()
-            .map(|m| m.captures().collect())
-            .unwrap_or_default();
         let (composed, capture_jobs, recorder_drawn) = {
             let Gfx {
                 window,
@@ -540,7 +536,6 @@ impl App {
             present.set_chain_online(&online);
             let textures_delta = &mut output.textures_delta;
             let cost = &mut cost;
-            let picture_format = picture.format;
             // Collect picture and active auxiliary sinks for `compose` (ADR-0171).
             let mut sinks_vec: Vec<&mut dyn Sink> = Vec::with_capacity(6);
             sinks_vec.push(picture);
@@ -564,11 +559,10 @@ impl App {
             let sinks: &mut [&mut dyn Sink] = &mut sinks_vec[..];
             let mut recorder_skipped = false;
 
-            let (capture_draws, capture_jobs) = super::capture::prepare_captures(
+            let (capture_draws, capture_jobs) = karakuri_environment::render::prepare_captures(
                 captures,
                 present,
-                slot_bind_groups,
-                picture_format,
+                deck,
                 &gpu.device,
             );
 
@@ -589,7 +583,7 @@ impl App {
                 // -- the panel, into the frame's encoder ------
                 |encoder| {
                     monitor(present, previews, slot_bind_groups, encoder);
-                    super::capture::render_captures(
+                    karakuri_environment::render::render_captures(
                         encoder,
                         present,
                         &capture_draws,
@@ -657,8 +651,34 @@ impl App {
         if recorder_drawn {
             self.recorder_drawn = true;
         }
-        // Process background frame capture jobs off the render thread (P-0094).
-        super::capture::dispatch_capture_jobs(capture_jobs, gfx.gpu.device.clone());
+        // Drain swap outcomes when running a surface-less frame (e.g. occluded window capture)
+        // so builds that landed at `compose`'s `begin_frame` are reported immediately (ADR-0396).
+        if frame.is_none()
+            && staging(
+                &mut gfx.engine.deck,
+                &mut self.keeping,
+                &gfx.engine.aimed,
+                &mut self.readout.view.staging,
+                &mut self.readout.health,
+            )
+        {
+            self.readout.view.costs = costs(&gfx.engine.deck.govern());
+            let targets = self.readout.view.pane_decks();
+            inspector(
+                &gfx.engine.deck,
+                &gfx.material,
+                &gfx.engine.aimed,
+                targets,
+                &mut self.readout.view.inspector,
+            );
+        }
+        // Process background frame capture jobs off the render thread (P-0094, ADR-0396).
+        let steps_taken = gfx.engine.deck.signals().oscillator().steps_taken();
+        karakuri_environment::render::dispatch_capture_jobs(
+            capture_jobs,
+            gfx.gpu.device.clone(),
+            steps_taken,
+        );
         // Track engine and panel paint duration across the encoder handover boundary.
         let panel_started = panel_started.expect("`finally` runs on every frame");
         cost.engine = panel_started - engine_started;
@@ -670,6 +690,7 @@ impl App {
         }
 
         // Poll GPU queue timing between submit and present to measure shader duration without idling (P-0095).
+        let window_presented = frame.is_some();
         if let Some(frame) = frame {
             let audit = self.costs.audit();
             #[cfg(not(target_arch = "wasm32"))]
@@ -724,7 +745,9 @@ impl App {
         // Query panel repaint requests to maintain smooth UI animations.
         self.costs.declared = self.readout.view.animating(self.readout.panel.layout());
         let building = gfx.engine.chain_swap.building().is_some();
-        if live || building || gfx.recorder_sink.is_some() {
+        if (window_presented || gfx.projector.is_some())
+            && (live || building || gfx.recorder_sink.is_some())
+        {
             gfx.window.request_redraw();
             if let Some(projector) = &gfx.projector {
                 if let Some(ref window) = projector.window {

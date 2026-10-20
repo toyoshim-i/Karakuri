@@ -1,10 +1,10 @@
 ---
 id: 0393
 title: MCP capture_frame image tool with non-blocking readback
-status: accepted
+status: superseded
 date: 2026-10-13
 supersedes: []
-superseded_by: []
+superseded_by: [0396]
 principles: [0091, 0094, 0095]
 tags: [mcp, capture, png, image, readback, webgpu]
 ---

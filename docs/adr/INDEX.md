@@ -418,9 +418,10 @@ number; new records continue from the end.
 | [ADR-0390](0390-agent-man-mcp-engine-migration-and-structured-content.md) | Migrate MCP engine to agent-man and standardize structuredContent | 2026-10-12 | accepted |
 | [ADR-0391](0391-slot-mcp-policy-defaults-to-on.md) | Slot MCP policy defaults to on | 2026-10-13 | accepted |
 | [ADR-0392](0392-library-bay-tri-state-privacy-gate.md) | Library bay tri-state privacy gate | 2026-10-13 | accepted |
-| [ADR-0393](0393-mcp-capture-frame-image-tool-with-non-blocking-readback.md) | MCP capture_frame image tool with non-blocking readback | 2026-10-13 | accepted |
+| [ADR-0393](0393-mcp-capture-frame-image-tool-with-non-blocking-readback.md) | MCP capture_frame image tool with non-blocking readback | 2026-10-13 | superseded by [ADR-0396](0396-mcp-capture-frame-shared-execution-step-counter-and-occluded-window-stepping.md) |
 | [ADR-0394](0394-render-resolution-is-settled-solely-by-program-bay-selection-and-scaled-to-outputs.md) | Render resolution is settled solely by the Program bay selection and scaled to outputs | 2026-10-14 | accepted |
 | [ADR-0395](0395-mix-participation-is-arbitrated-internally-by-solo-and-mute-operations.md) | Mix participation is arbitrated internally by solo and mute operations | 2026-10-17 | accepted |
+| [ADR-0396](0396-mcp-capture-frame-shared-execution-step-counter-and-occluded-window-stepping.md) | MCP capture_frame shared execution, step counter, and occluded window stepping | 2026-10-20 | accepted |
 
 
 ## Retired numbers

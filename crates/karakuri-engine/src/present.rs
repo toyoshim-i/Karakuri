@@ -52,6 +52,7 @@ pub struct Present {
     bind_group: wgpu::BindGroup,
     /// Master chain of L5 slots executed between composition and tone mapping.
     chain: MasterChain,
+    surface_format: wgpu::TextureFormat,
     width: u32,
     height: u32,
 }
@@ -155,6 +156,7 @@ impl Present {
             tonemap,
             bind_group,
             chain: MasterChain::new(device, width, height),
+            surface_format,
             width,
             height,
         }
@@ -371,6 +373,11 @@ impl Present {
     /// Returns the canvas dimensions `(width, height)` in texels.
     pub fn size(&self) -> (u32, u32) {
         (self.width, self.height)
+    }
+
+    /// Returns the output surface texture format this presentation pipeline targets.
+    pub fn surface_format(&self) -> wgpu::TextureFormat {
+        self.surface_format
     }
 
     /// Draws the presentation pass into `target`, letterboxing to fit `target_size`.

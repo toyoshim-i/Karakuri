@@ -47,6 +47,12 @@ pub(crate) fn missed(outcome: &wgpu::CurrentSurfaceTexture) -> Option<Missed> {
     }
 }
 
+/// Decides whether the render loop should still step the deck, compose the frame,
+/// and run offscreen passes when the main window surface could not acquire a frame.
+pub(crate) fn run_frame_without_surface(projector_open: bool, capture_pending: bool) -> bool {
+    projector_open || capture_pending
+}
+
 /// Projector window sink for secondary display output.
 ///
 /// Rendered and letterboxed alongside the main canvas (ADR-0247) without blocking

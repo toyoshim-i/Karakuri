@@ -103,7 +103,7 @@ fn in_process_capture_frame_handles_requests_and_returns_image() {
 
     // Reply with a mock captured image
     req.reply.clone().settled(Ok(CapturedImage {
-        description: "captured program frame (512x288)".into(),
+        description: karakuri_environment::render::format_capture_description("program", 42, 512, 288),
         data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGP6zwAAAgcBApocMXEAAAAASUVORK5CYII=".into(),
         mime_type: "image/png".into(),
         width: 512,
@@ -116,7 +116,7 @@ fn in_process_capture_frame_handles_requests_and_returns_image() {
     assert_eq!(tool_res.content.len(), 2);
     assert_eq!(
         tool_res.content[0].as_text(),
-        Some("captured program frame (512x288)")
+        Some("captured program frame at step 42 (512x288)")
     );
     assert!(matches!(
         tool_res.content[1],

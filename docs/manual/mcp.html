@@ -228,8 +228,8 @@
 
     <h3>The M7 Co-Performance Tool Suite</h3>
     <p>
-      Collaborative live coding requires rapid discovery and atomic staging. Three specialized
-      workflow tools form the primary operational loop for autonomous agents:
+      Collaborative live coding requires rapid discovery, atomic staging, and visual verification.
+      Four specialized workflow tools form the primary operational loop for autonomous agents:
     </p>
 
     <div class="rule">
@@ -267,6 +267,26 @@
           atomic staging. A canonical live workflow is copying on-air Deck A to off-air Deck B,
           generating thematic variations with the agent, previewing them in Deck B's monitor,
           and transitioning them live with the mixer faders.
+        </p>
+      </div>
+    </div>
+
+    <div class="rule">
+      <span class="n">04</span>
+      <div>
+        <h3><code>capture_frame</code> &mdash; Non-blocking visual inspection</h3>
+        <p>
+          Captures the currently rendered frame of the composed Program output
+          (<code>target: "program"</code>, default) or an individual deck slot preview
+          (<code>target: "slot"</code>, with <code>slot</code> index) as a base64-encoded
+          <code>image/png</code> payload (<a href="../adr/0396-mcp-capture-frame-shared-execution-step-counter-and-occluded-window-stepping.md">ADR-0396</a>).
+          The bounding size is capped by <code>max_dimension</code> (<code>128..=1024</code>, default <code>512</code>)
+          with aspect ratio preserved from the render canvas, and GPU readback plus PNG encoding run off the
+          render thread so live playback never stalls. Because capturing is a non-destructive read, both on-air
+          and off-air slots may be captured regardless of slot write policy, and the reply text reports the
+          session step counter (<code>captured &lt;target&gt; frame at step &lt;steps_taken&gt; (&lt;width&gt;x&lt;height&gt;)</code>).
+          Works identically across the desktop console (even when the window is covered by another application),
+          <code>karakuri-cli --mcp</code>, and the browser.
         </p>
       </div>
     </div>

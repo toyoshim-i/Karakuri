@@ -383,6 +383,11 @@ impl Live {
         for event in self.chain_swap.events() {
             eprintln!("  {event}");
         }
+        let captures: Vec<mcp::CaptureRequest> = self
+            .mcp
+            .as_ref()
+            .map(|m| m.captures().collect())
+            .unwrap_or_default();
         let Live {
             gpu,
             deck,
@@ -395,6 +400,8 @@ impl Live {
             tempo_source,
             ..
         } = self;
+        let (capture_draws, capture_jobs) =
+            karakuri_environment::render::prepare_captures(captures, present, deck, &gpu.device);
         let mut sinks: [&mut dyn frame::Sink; 1] = [sink];
         let outcome = frame::compose(
             gpu,
@@ -415,7 +422,20 @@ impl Live {
                 }
                 frame::Committed { steps, look: *look }
             },
-            |_| {},
+            |encoder| {
+                karakuri_environment::render::render_captures(
+                    encoder,
+                    present,
+                    &capture_draws,
+                    &capture_jobs,
+                );
+            },
+        );
+        let steps_taken = self.deck.signals().oscillator().steps_taken();
+        karakuri_environment::render::dispatch_capture_jobs(
+            capture_jobs,
+            self.gpu.device.clone(),
+            steps_taken,
         );
 
         if let Err(e) = outcome {
