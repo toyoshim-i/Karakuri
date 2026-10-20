@@ -163,9 +163,16 @@ fn a_load_with_all_six_layers_includes_l5_and_its_parameters() {
         "aim.rest must have exactly 5 remaining layers (L2, L3, L4, Field, L5)"
     );
     let rest_names: Vec<Option<&str>> = aim.rest.iter().map(|n| n.name.as_deref()).collect();
-    assert!(
-        rest_names.contains(&Some("l5")),
-        "aim.rest must contain l5, but has: {rest_names:?}"
+    assert_eq!(
+        rest_names,
+        vec![
+            Some("l2"),
+            Some("l3"),
+            Some("l4"),
+            Some("field"),
+            Some("l5"),
+        ],
+        "aim.rest must contain all remaining layers in canonical order"
     );
     assert!(
         aim.overrides

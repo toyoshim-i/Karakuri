@@ -110,14 +110,15 @@ pub(crate) fn seed_for(slot: usize) -> u32 {
     SEED.wrapping_add((slot as u32).wrapping_mul(0x9E37_79B9))
 }
 
-/// Returns salts for each geometry slot, using recorded values or engine defaults.
-pub(crate) fn salts_for(seed: u32, recorded: &[Option<u32>], geometries: usize) -> Vec<u32> {
+pub(crate) use karakuri_environment::setfile::salts_for;
+
+/// Returns resolved salts for each geometry slot, using pre-resolved values or engine defaults.
+pub(crate) fn slot_salts_for(seed: u32, resolved: &[u32], geometries: usize) -> Vec<u32> {
     (0..geometries)
         .map(|at| {
-            recorded
+            resolved
                 .get(at)
                 .copied()
-                .flatten()
                 .unwrap_or_else(|| karakuri_engine::set::derived_salt(seed, at))
         })
         .collect()
@@ -269,7 +270,7 @@ pub(crate) fn recorded_capacities(args: &Args, slot: usize) -> &[Option<u32>] {
 
 /// What a loaded Set file said its geometries are salted with, for the slot it
 /// filled. Slot 0 and nothing else, on the same terms as its capacities.
-pub(crate) fn recorded_salts(args: &Args, slot: usize) -> &[Option<u32>] {
+pub(crate) fn recorded_salts(args: &Args, slot: usize) -> &[u32] {
     match (slot, args.from_set.as_ref()) {
         (0, Some(from_set)) => &from_set.salts,
         _ => &[],

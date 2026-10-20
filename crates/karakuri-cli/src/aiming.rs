@@ -231,7 +231,7 @@ pub(crate) fn build_deck(
         .iter()
         .enumerate()
         .map(|(slot, material)| {
-            salts_for(
+            slot_salts_for(
                 seed_for(slot),
                 recorded_salts(args, slot),
                 material.l1s.len(),

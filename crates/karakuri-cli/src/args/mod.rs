@@ -11,9 +11,9 @@ pub(crate) use validate::*;
 /// Configuration loaded from a Set file that has no command-line flag equivalent.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct FromSet {
-    /// Per-geometry seeds read from the Set file, indexed by geometry slot.
+    /// Per-geometry seeds resolved from the Set file, indexed by geometry slot.
     /// See [`salts_for`].
-    pub(crate) salts: Vec<Option<u32>>,
+    pub(crate) salts: Vec<u32>,
     pub(crate) camera: Option<karakuri_engine::camera::Orbit>,
     /// Layering mode specified by the Set file. See [`layering_for`].
     pub(crate) layering: karakuri_engine::set::Layering,

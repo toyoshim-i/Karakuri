@@ -140,7 +140,7 @@ pub(crate) fn replay_session(args: &Args, id: &str) {
     let names = loaded.names();
 
     // Seed salts: file's own per geometry, derived only if unrecorded.
-    let salts = salts_for(seed_for(0), &loaded.salts, l1s.len());
+    let (seed_salt, salts) = loaded.resolved_salts(seed_for(0));
     let layering = layering_for(args, 0, loaded.layering);
     let live = loaded.live;
     let capacities = capacities_for(args, &l1s, &loaded.capacities);
@@ -166,7 +166,7 @@ pub(crate) fn replay_session(args: &Args, id: &str) {
         // An empty published controls list exposes the full interface by default.
         &[],
         // First geometry salt sets L3 seed.
-        salts.first().copied().unwrap_or_else(|| seed_for(0)),
+        seed_salt,
         &salts,
         loaded.camera,
         live,

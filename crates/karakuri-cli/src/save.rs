@@ -178,7 +178,7 @@ pub(crate) fn saving_capacities(args: &Args, l1s: &[karakuri_ir::typed::Checked]
 
 /// Computes salt seeds for geometries in slot 0 to be recorded in the Set file.
 pub(crate) fn saving_seeds(args: &Args, l1s: &[karakuri_ir::typed::Checked]) -> Vec<u32> {
-    salts_for(seed_for(0), recorded_salts(args, 0), l1s.len())
+    slot_salts_for(seed_for(0), recorded_salts(args, 0), l1s.len())
 }
 
 /// Saves slot 0 as a Set file into the store.
@@ -269,7 +269,7 @@ pub(crate) fn load_set(args: &mut Args, id: &str) -> setfile::Loaded {
     edges.append(&mut args.edges);
     args.edges = edges;
     args.from_set = Some(FromSet {
-        salts: loaded.salts.clone(),
+        salts: Vec::new(),
         camera: loaded.camera,
         layering: loaded.layering,
         live: loaded.live,

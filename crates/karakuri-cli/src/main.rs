@@ -85,8 +85,8 @@ fn main() {
 
     // Load pre-packaged or saved Set if specified, replacing CLI arguments.
     let mut args = args;
-    let loaded = args.load_set.clone().map(|id| load_set(&mut args, &id));
-    if let Some(loaded) = &loaded {
+    if let Some(id) = args.load_set.clone() {
+        let loaded = load_set(&mut args, &id);
         let slot_aim = match loaded.aim(&args.store, 0, SEED) {
             Ok(aim) => aim,
             Err(e) => {
@@ -94,6 +94,9 @@ fn main() {
                 std::process::exit(1);
             }
         };
+        if let Some(from_set) = args.from_set.as_mut() {
+            from_set.salts = slot_aim.salts;
+        }
         args.sets.insert(0, (slot_aim.head, slot_aim.rest));
     }
 

@@ -48,6 +48,19 @@ pub struct Loaded {
     pub notes: Vec<String>,
 }
 
+/// Returns salts for each geometry slot, using recorded values or engine defaults.
+pub fn salts_for(seed: u32, recorded: &[Option<u32>], geometries: usize) -> Vec<u32> {
+    (0..geometries)
+        .map(|at| {
+            recorded
+                .get(at)
+                .copied()
+                .flatten()
+                .unwrap_or_else(|| karakuri_engine::set::derived_salt(seed, at))
+        })
+        .collect()
+}
+
 impl Loaded {
     /// Returns node names in canonical execution order, padded with `None` where unnamed.
     pub fn node_names(&self) -> impl Iterator<Item = Option<String>> + '_ {
@@ -107,6 +120,14 @@ impl Loaded {
         names
     }
 
+    /// Resolves per-geometry salts using `salt` as the fallback seed when unrecorded.
+    pub fn resolved_salts(&self, salt: u32) -> (u32, Vec<u32>) {
+        let seed_salt = self.salts.first().copied().flatten().unwrap_or(salt);
+        let l1_count = self.nodes.iter().filter(|n| n.layer == Kind::L1).count();
+        let salts = salts_for(seed_salt, &self.salts, l1_count);
+        (seed_salt, salts)
+    }
+
     /// Creates the slot's [`crate::watch::Aim`], writing working copies to scratch storage.
     pub fn aim(
         &self,
@@ -131,17 +152,7 @@ impl Loaded {
             .next()
             .ok_or_else(|| format!("`{}` names no procedure at all", self.id))?;
 
-        let seed_salt = self.salts.first().copied().flatten().unwrap_or(salt);
-        let l1_count = self.nodes.iter().filter(|n| n.layer == Kind::L1).count();
-        let salts: Vec<u32> = (0..l1_count)
-            .map(|at| {
-                self.salts
-                    .get(at)
-                    .copied()
-                    .flatten()
-                    .unwrap_or_else(|| karakuri_engine::set::derived_salt(seed_salt, at))
-            })
-            .collect();
+        let (seed_salt, salts) = self.resolved_salts(salt);
 
         Ok(crate::watch::Aim {
             head,
