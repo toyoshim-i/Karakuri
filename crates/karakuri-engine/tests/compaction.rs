@@ -99,6 +99,12 @@ mod gpu {
                 .write_buffer(&self.alive, 0, bytemuck::cast_slice(alive));
         }
 
+        /// Resets the live `range` in the counts buffer before scanning.
+        fn set_range(&self, gpu: &Gpu, range: u32) {
+            gpu.queue
+                .write_buffer(&self.counts, counts::RANGE, &range.to_le_bytes());
+        }
+
         /// One step's worth of scan, plus the `advance` that rolls the survivor
         /// count into `range` — the engine runs `element` and `spawn` between
         /// them, neither of which affects what the scan computed.
@@ -190,48 +196,16 @@ mod gpu {
         x
     }
 
-    fn assert_matches_cpu_reference(label: &str, gpu: &Gpu, alive: &[u32]) {
+    fn assert_matches_cpu_reference(label: &str, gpu: &Gpu, fixture: &Fixture, alive: &[u32]) {
         let (expected_dest, expected_live) = cpu_exclusive_scan(alive);
-        let (actual_dest, actual_live) = run(gpu, alive);
+        fixture.upload_alive(gpu, alive);
+        fixture.set_range(gpu, alive.len() as u32);
+        fixture.scan_and_advance(gpu);
+
+        let actual_dest = read_dest(gpu, &fixture.compaction, alive.len() as u32);
+        let actual_live = count_at(&read_counts(gpu, fixture), counts::SURVIVORS);
         assert_eq!(actual_live, expected_live, "{label}: live count");
         assert_eq!(actual_dest, expected_dest, "{label}: destinations");
-    }
-
-    #[test]
-    fn all_alive_matches_cpu_reference() {
-        let gpu = Gpu::headless().expect("no GPU available");
-        let alive = vec![1u32; 1000];
-        assert_matches_cpu_reference("all alive", &gpu, &alive);
-    }
-
-    #[test]
-    fn all_dead_matches_cpu_reference() {
-        let gpu = Gpu::headless().expect("no GPU available");
-        let alive = vec![0u32; 1000];
-        assert_matches_cpu_reference("all dead", &gpu, &alive);
-    }
-
-    #[test]
-    fn alternating_matches_cpu_reference() {
-        let gpu = Gpu::headless().expect("no GPU available");
-        let alive: Vec<u32> = (0..1000).map(|i| (i % 2) as u32).collect();
-        assert_matches_cpu_reference("alternating", &gpu, &alive);
-    }
-
-    #[test]
-    fn single_survivor_at_end_matches_cpu_reference() {
-        let gpu = Gpu::headless().expect("no GPU available");
-        let mut alive = vec![0u32; 1000];
-        *alive.last_mut().unwrap() = 1;
-        assert_matches_cpu_reference("single survivor at end", &gpu, &alive);
-    }
-
-    #[test]
-    fn pseudo_random_matches_cpu_reference() {
-        let gpu = Gpu::headless().expect("no GPU available");
-        let mut state = 88172645463325252u64 as u32; // fixed seed, not a clock
-        let alive: Vec<u32> = (0..50_000).map(|_| xorshift32(&mut state) & 1).collect();
-        assert_matches_cpu_reference("pseudo-random", &gpu, &alive);
     }
 
     // --- multi-pass boundary sizes ---
@@ -245,31 +219,41 @@ mod gpu {
     }
 
     #[test]
-    fn exactly_one_workgroup() {
+    fn exclusive_scan_matches_cpu_reference_across_patterns_and_boundary_sizes() {
         let gpu = Gpu::headless().expect("no GPU available");
-        let alive = pseudo_random_pattern(WORKGROUP_SIZE, 1);
-        assert_matches_cpu_reference("exactly one workgroup", &gpu, &alive);
-    }
+        let fixture = Fixture::new(&gpu, 262_144);
 
-    #[test]
-    fn one_more_than_one_workgroup() {
-        let gpu = Gpu::headless().expect("no GPU available");
-        let alive = pseudo_random_pattern(WORKGROUP_SIZE + 1, 2);
-        assert_matches_cpu_reference("one more than one workgroup", &gpu, &alive);
-    }
+        let cases: [(&str, Vec<u32>); 9] = [
+            ("all alive", vec![1u32; 1000]),
+            ("all dead", vec![0u32; 1000]),
+            ("alternating", (0..1000).map(|i| (i % 2) as u32).collect()),
+            ("single survivor at end", {
+                let mut alive = vec![0u32; 1000];
+                *alive.last_mut().unwrap() = 1;
+                alive
+            }),
+            ("pseudo-random", {
+                let mut state = 88172645463325252u64 as u32; // fixed seed, not a clock
+                (0..50_000).map(|_| xorshift32(&mut state) & 1).collect()
+            }),
+            (
+                "exactly one workgroup",
+                pseudo_random_pattern(WORKGROUP_SIZE, 1),
+            ),
+            (
+                "one more than one workgroup",
+                pseudo_random_pattern(WORKGROUP_SIZE + 1, 2),
+            ),
+            (
+                "exactly a full block-sum tile",
+                pseudo_random_pattern(WORKGROUP_SIZE * WORKGROUP_SIZE, 3),
+            ),
+            ("262144", pseudo_random_pattern(262_144, 4)),
+        ];
 
-    #[test]
-    fn exactly_a_full_block_sum_tile() {
-        let gpu = Gpu::headless().expect("no GPU available");
-        let alive = pseudo_random_pattern(WORKGROUP_SIZE * WORKGROUP_SIZE, 3);
-        assert_matches_cpu_reference("exactly a full block-sum tile", &gpu, &alive);
-    }
-
-    #[test]
-    fn two_hundred_sixty_two_thousand_one_hundred_forty_four() {
-        let gpu = Gpu::headless().expect("no GPU available");
-        let alive = pseudo_random_pattern(262_144, 4);
-        assert_matches_cpu_reference("262144", &gpu, &alive);
+        for (label, alive) in &cases {
+            assert_matches_cpu_reference(label, &gpu, &fixture, alive);
+        }
     }
 
     // --- order preservation ---
