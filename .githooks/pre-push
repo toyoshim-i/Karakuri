@@ -87,13 +87,24 @@ if [ -n "$tags" ]; then
 
     check_wasm_deploy
 
+    echo "pre-push: cargo clean"
+    cargo clean
+
     echo "pre-push: ok"
     exit 0
 fi
 
 if [ "$pushing_main" = "true" ]; then
     check_wasm_deploy
+
+    echo "pre-push: cargo clean"
+    cargo clean
+
     echo "pre-push: ok"
     exit 0
 fi
+
+echo "pre-push: cargo clean"
+cargo clean
+
 
