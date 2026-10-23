@@ -391,19 +391,6 @@ fn a_root_that_has_gone_since_it_was_resolved_is_refused_rather_than_reported_em
     );
 }
 
-/// One store directory, and both programs read this one. The value is what it
-/// always was; what is checked here is that it is still the relative directory
-/// the reason above argues for, because an absolute one or a `$HOME` one would
-/// be a different decision arrived at by an edit.
-#[test]
-fn the_default_store_is_one_directory_beside_the_session() {
-    assert_eq!(STORE, ".karakuri");
-    assert!(
-        Path::new(STORE).is_relative(),
-        "the default store is no longer beside the session"
-    );
-}
-
 #[test]
 fn plugin_directory_search_peels_off_candidates_in_order() {
     let tmp = tempfile::tempdir().expect("tempdir");

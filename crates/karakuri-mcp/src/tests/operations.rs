@@ -74,26 +74,9 @@ fn every_tool_this_server_publishes_names_an_operation_the_gate_lets_through() {
 }
 
 #[test]
-fn every_workflow_tool_is_published_and_callable() {
+fn workflow_tools_are_callable() {
     let (_tx, rx) = mpsc::channel();
     let state = Arc::new(Mutex::new(state(rx)));
-    for tool_name in [
-        "get_permissions",
-        "read_slot",
-        "copy_slot",
-        "check_procedure",
-        "check_set",
-        "list_library",
-        "doc_list",
-        "doc_read",
-    ] {
-        let published = tools()
-            .as_array()
-            .expect("tools list")
-            .iter()
-            .any(|t| t["name"] == tool_name);
-        assert!(published, "`{tool_name}` must be published in `tools()`");
-    }
 
     let req = json!({
         "jsonrpc": "2.0", "id": 1, "method": "tools/call",

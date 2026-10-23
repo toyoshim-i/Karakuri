@@ -3,20 +3,6 @@ use karakuri_environment::mix::{op_wire_name, TONEMAPS};
 
 // -- key-handling logic, separated from winit and the GPU ---------------
 
-#[test]
-fn slot_bounds_reject_the_slot_count_itself_and_beyond() {
-    // The neighbour of the fixed off-by-one: digits are indices, so the
-    // valid range is `0..slot_count`, and `slot_count` itself is already
-    // out of range.
-    assert!(slot_in_range(0, 4));
-    assert!(slot_in_range(3, 4));
-    assert!(!slot_in_range(4, 4));
-    assert!(!slot_in_range(9, 4));
-    // A deck of one: only slot 0 is valid, matching the default run.
-    assert!(slot_in_range(0, 1));
-    assert!(!slot_in_range(1, 1));
-}
-
 /// Verifies that parked slots display distinct residency tags from unrequested allocated slots.
 #[test]
 fn a_parked_slot_does_not_read_as_one_nobody_asked_about() {

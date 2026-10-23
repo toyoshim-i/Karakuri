@@ -11,29 +11,6 @@ pub(crate) fn only_record(operation: &Operation) -> Record {
     }
 }
 
-/// [`tally`] the other way round, for the assertion above alone — the
-/// vocabulary's residency as the engine's, so that the round trip through the
-/// wire name can be compared against something.
-pub(crate) fn residency_back(residency: karakuri_operation::Residency) -> Residency {
-    match residency {
-        karakuri_operation::Residency::Live => Residency::Live,
-        karakuri_operation::Residency::Priming => Residency::Priming,
-        karakuri_operation::Residency::Allocated => Residency::Allocated,
-    }
-}
-
-/// [`blend_mode`] the other way round, for the assertion above alone — which is
-/// why it is here and not beside it: nothing the program *runs* needs to go
-/// this direction, and a conversion in `src` with one test as its only caller
-/// would be an abstraction with no second call site.
-pub(crate) fn blend_mode_back(blend: BlendMode) -> Blend {
-    match blend {
-        BlendMode::Add => Blend::Add,
-        BlendMode::Over => Blend::Over,
-        BlendMode::Max => Blend::Max,
-    }
-}
-
 /// Parses and checks a single `.kir` source file using `karakuri_environment::compile::load`.
 pub(crate) fn checked(path: &std::path::Path) -> karakuri_ir::typed::Checked {
     match karakuri_environment::compile::load(path) {

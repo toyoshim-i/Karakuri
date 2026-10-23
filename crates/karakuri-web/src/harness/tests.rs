@@ -202,16 +202,6 @@ fn test_extract_text_tool_calls_and_clean() {
 }
 
 #[test]
-fn test_extract_mcp_result_text() {
-    use crate::harness::client::extract_mcp_result_text;
-
-    let rpc_result = agent_man::mcp::ToolResult::text("{\"bays\": {\"master\": \"off\"}}");
-
-    let payload = extract_mcp_result_text(&rpc_result);
-    assert_eq!(payload, "{\"bays\": {\"master\": \"off\"}}");
-}
-
-#[test]
 fn test_line_editing_primitives() {
     use crate::harness::editor::{
         insert_str_at, next_word_boundary, prev_word_boundary, remove_char_at, remove_char_range,

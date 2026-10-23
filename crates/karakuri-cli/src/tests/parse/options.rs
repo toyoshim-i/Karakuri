@@ -36,15 +36,23 @@ fn a_positional_pair_becomes_the_last_slot_after_set() {
 // -- --set, adversarially ---------------------------------------------
 
 #[test]
-fn set_with_no_value_fails() {
-    let err = parse(&["--set"]).unwrap_err();
-    assert!(err.contains("--set"), "message: {err}");
-}
-
-#[test]
-fn set_with_one_path_and_no_comma_fails() {
-    let err = parse(&["--set", "a.kir"]).unwrap_err();
-    assert!(err.contains("--set a.kir"), "message: {err}");
+fn set_rejects_malformed_arguments() {
+    for args in [
+        &["--set"][..],
+        &["--set", "a.kir"][..],
+        &["--set", ""][..],
+        &["--set", ",b.kir"][..],
+        &["--set", "a.kir,"][..],
+        &["--set", "a.kir,b.kir,"][..],
+    ] {
+        let err = parse(args).expect_err(&format!("expected error for {args:?}"));
+        assert!(
+            err.contains("--set"),
+            "error message should reference --set: {err}"
+        );
+    }
+    let one_path = parse(&["--set", "a.kir"]).unwrap_err();
+    assert!(one_path.contains("--set a.kir"), "message: {one_path}");
 }
 
 /// A bare `--param` is a wildcard and stays one. Every node declaring the name
@@ -133,26 +141,6 @@ fn set_with_three_paths_is_one_geometry_and_two_renderers() {
     );
 }
 
-/// The stray comma the rule above used to catch is still caught, because an
-/// empty part is not a filename: `a.kir,b.kir,` names a renderer with no name.
-#[test]
-fn set_with_a_trailing_comma_fails() {
-    let err = parse(&["--set", "a.kir,b.kir,"]).unwrap_err();
-    assert!(err.contains("--set"), "message: {err}");
-}
-
-#[test]
-fn set_with_an_empty_value_fails() {
-    let err = parse(&["--set", ""]).unwrap_err();
-    assert!(err.contains("--set"), "message: {err}");
-}
-
-#[test]
-fn set_with_an_empty_side_fails() {
-    assert!(parse(&["--set", ",b.kir"]).is_err());
-    assert!(parse(&["--set", "a.kir,"]).is_err());
-}
-
 #[test]
 fn set_given_five_times_exceeds_max_slots() {
     let err = parse(&[
@@ -183,24 +171,17 @@ fn set_given_exactly_four_times_is_allowed() {
 // -- --exposure, adversarially -----------------------------------------
 
 #[test]
-fn exposure_missing_value_fails() {
-    assert!(parse(&["--exposure"]).is_err());
-}
-
-#[test]
-fn exposure_non_number_fails() {
+fn exposure_rejects_invalid_values() {
+    for args in [
+        &["--exposure"][..],
+        &["--exposure", "bright"][..],
+        &["--exposure", "-2"][..],
+        &["--exposure", "0"][..],
+    ] {
+        assert!(parse(args).is_err(), "expected error for args: {args:?}");
+    }
     let err = parse(&["--exposure", "bright"]).unwrap_err();
     assert!(err.contains("--exposure bright"), "message: {err}");
-}
-
-#[test]
-fn exposure_negative_fails() {
-    assert!(parse(&["--exposure", "-2"]).is_err());
-}
-
-#[test]
-fn exposure_zero_fails() {
-    assert!(parse(&["--exposure", "0"]).is_err());
 }
 
 #[test]

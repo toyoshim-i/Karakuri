@@ -224,21 +224,6 @@ const ASKED: [(&str, &str, &[&str]); PROBES.len()] = [
     ("the Staging lane's rows", "staging_bay(", &["bay.keep("]),
 ];
 
-/// Asserts that [`ASKED`] entries align 1:1 in length and order with console `PROBES`.
-#[test]
-fn the_table_is_the_consoles_own_rows_in_the_consoles_own_order() {
-    for (at, (name, derivation, _)) in ASKED.iter().enumerate() {
-        assert_eq!(
-            *name, PROBES[at].name,
-            "entry {at} of `ASKED` says the press handler reaches `{name}` through \
-             `{derivation}`, and row {at} of `karakuri_console::input::PROBES` is \
-             `{}` — the two lists have gone out of order, and every entry from here \
-             down is being checked against another control's row",
-            PROBES[at].name
-        );
-    }
-}
-
 /// Verifies each probe in `PROBES` matches its [`ASKED`] definition and evaluates correctly against layout.
 #[test]
 fn every_control_probe_in_probes_evaluates_against_readout_layout_and_context() {

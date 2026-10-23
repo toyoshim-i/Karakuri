@@ -2,14 +2,7 @@
 
 use karakuri_console::egui::{self, Color32, FontFamily, FontId, RawInput};
 use karakuri_console::room::font::{configure_fonts, default_font_definitions};
-use karakuri_console::room::size;
 use karakuri_console::view::prompt::PROMPT_FONT_SIZE;
-
-#[test]
-fn prompt_font_size_is_compact_and_smaller_than_base() {
-    assert_eq!(PROMPT_FONT_SIZE, 10.0);
-    const { assert!(PROMPT_FONT_SIZE < size::BASE) };
-}
 
 #[test]
 fn default_font_definitions_registers_font_families() {

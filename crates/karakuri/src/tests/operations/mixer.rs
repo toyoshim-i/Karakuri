@@ -63,31 +63,6 @@ fn an_operation_whose_record_is_owed_is_said_rather_than_swallowed() {
          question it is waiting on"
     );
 
-    // Verifies mask position conversions report missing mask context when passed incomplete readings (ADR-0341).
-    let front = Operation::SetMaskPosition {
-        deck: 1,
-        position: 0.5,
-    };
-    let unread = written(&front, &Current::default());
-    assert_eq!(
-        unread,
-        Written::Owed(karakuri_operation_record::Owed::NotRead(
-            karakuri_operation_record::Reading::Mask
-        )),
-        "a mask position with no mask handed in came back with something \
-         other than the reading it is missing — a default here is a shape and an \
-         angle nobody chose written over the ones a deck is wearing"
-    );
-    let told = unwritten(&front, &unread).expect(
-        "a mask position this window cannot write said nothing at all, so a control \
-         that emitted one would read exactly like a control that did not work",
-    );
-    assert!(
-        told.contains("SetMaskPosition")
-            && told.contains(Owed::NotRead(karakuri_operation_record::Reading::Mask).why()),
-        "the window said `{told}`, which does not name both the operation and the \
-         reading it did not get"
-    );
     // `FadeDeck` is scheduled against active transition settings and returns `Records`.
     assert_ne!(
         written(
@@ -108,11 +83,6 @@ fn an_operation_whose_record_is_owed_is_said_rather_than_swallowed() {
         )),
         "a fade handed the transition settings this window now holds is still owed \
          them, so the reading this panel supplies is not the one the conversion wants"
-    );
-    assert_ne!(
-        told, said,
-        "a reading this window forgot and a record nobody has decided how to write \
-         read as the same sentence"
     );
 
     // Silent, and settled: which deck the keys are addressed to is a

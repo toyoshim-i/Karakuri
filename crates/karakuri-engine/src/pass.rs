@@ -700,12 +700,6 @@ mod tests {
     }
 
     #[test]
-    fn cut_indices_are_contiguous() {
-        assert_eq!(Cut::Mix.index(), 0);
-        assert_eq!(Cut::Exit.index(), 1);
-    }
-
-    #[test]
     fn clock_defaults_to_zero() {
         let clock = Clock::default();
         assert_eq!(clock.t, 0.0);

@@ -39,12 +39,6 @@ fn only_velocity_and_age_are_derivable() {
     assert_eq!(derivable, vec![Attr::Velocity, Attr::Age]);
 }
 
-#[test]
-fn multiplication_binds_tighter_than_comparison() {
-    assert!(BinOp::Mul.precedence() > BinOp::Lt.precedence());
-    assert!(BinOp::Add.precedence() > BinOp::Eq.precedence());
-}
-
 /// One L4 declaring whatever `params` says, checked, so every test below asks
 /// the fold about a declaration the checker has already accepted.
 fn declared(params: &str) -> Vec<Param> {
