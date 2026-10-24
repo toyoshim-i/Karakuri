@@ -3,9 +3,7 @@
 //! Verifies that corrupted indices, cycles, disconnected nodes, and out-of-range solos
 //! are rejected with specific error variants upon loading.
 
-mod common;
-
-use common::{assert_invariants, named_console, rects};
+use super::common::{assert_invariants, named_console, rects};
 use karakuri_layout::{Layout, Rect};
 use serde_json::{json, Value};
 

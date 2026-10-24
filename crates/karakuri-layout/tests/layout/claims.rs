@@ -3,9 +3,7 @@
 //! Verifies that nodes do not claim more extent than their visible content requires,
 //! and that nested folds or max constraints reduce the parent split's claim.
 
-mod common;
-
-use common::{assert_invariants, near};
+use super::common::{assert_invariants, near};
 use karakuri_layout::{Layout, Rect, Spec};
 
 /// Returns a layout consisting of a fixed column split (`stack`) over a flexible view (`tail`).

@@ -3,9 +3,7 @@
 //! Verifies that closed nodes retain their divider gaps and hit targets
 //! without occupying extent, and that solos suppress preserved edges during isolation.
 
-mod common;
-
-use common::{assert_invariants, near, EPS};
+use super::common::{assert_invariants, near, EPS};
 use karakuri_layout::{Hit, Layout, NodeId, Point, Rect, Sizing, Spec};
 
 /// Returns a 3-pane layout (`left`, `centre`, `right`) where side panes declare `keeps_its_edge`.

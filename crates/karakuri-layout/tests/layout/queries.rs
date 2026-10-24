@@ -1,9 +1,7 @@
 //! Layout tree query tests: node lineage, visible child indexing, boundary positions,
 //! region extent claims, and solo view state across folded and unfolded hierarchies.
 
-mod common;
-
-use common::{console, console_ids, named_console, near, EPS};
+use super::common::{console, console_ids, named_console, near, EPS};
 use karakuri_layout::{Axis, Layout, NodeId, Point, Rect, Sizing, Spec};
 
 /// Returns a solved console layout in an unconstrained viewport (1000x800).

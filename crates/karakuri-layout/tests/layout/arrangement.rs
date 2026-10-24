@@ -1,8 +1,6 @@
 //! What a solve produces, at every viewport it can be given.
 
-mod common;
-
-use common::{assert_invariants, console, console_ids, near, rects, simple, EPS};
+use super::common::{assert_invariants, console, console_ids, near, rects, simple, EPS};
 use karakuri_layout::{Layout, Rect};
 
 /// Viewports worth solving at: the ordinary one, degenerate ones, ones far

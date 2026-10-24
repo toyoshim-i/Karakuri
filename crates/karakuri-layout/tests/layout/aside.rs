@@ -3,9 +3,7 @@
 //! Verifies that `set_aside` operates independently of user `collapse` state,
 //! solves identically to zero-extent nodes, and is excluded from serialization.
 
-mod common;
-
-use common::{assert_invariants, near, rects, simple};
+use super::common::{assert_invariants, near, rects, simple};
 use karakuri_layout::{Hit, Layout, NodeId, Point, Rect, Spec};
 
 /// The row of three, solved somewhere roomy: `left` 100, `centre` 836,

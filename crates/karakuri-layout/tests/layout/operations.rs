@@ -1,8 +1,6 @@
 //! Dragging, folding, soloing, and what a point is touching.
 
-mod common;
-
-use common::{assert_invariants, console, console_ids, near, rects, simple, stack};
+use super::common::{assert_invariants, console, console_ids, near, rects, simple, stack};
 use karakuri_layout::{Hit, Point, Rect};
 
 #[test]

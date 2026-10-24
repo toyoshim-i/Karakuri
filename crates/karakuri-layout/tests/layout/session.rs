@@ -2,9 +2,7 @@
 //!
 //! Evaluates randomized viewport resizing, folding, dragging, and solo sequences.
 
-mod common;
-
-use common::{assert_invariants, console, console_ids, rects};
+use super::common::{assert_invariants, console, console_ids, rects};
 use karakuri_layout::{Axis, NodeId, Rect};
 
 /// A named sequence rather than a random one: a failure here is reproduced by

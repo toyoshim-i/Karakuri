@@ -1,8 +1,6 @@
 //! Region naming tests: names address exactly one node of either kind.
 
-mod common;
-
-use common::{assert_invariants, console_ids, named_console, rects};
+use super::common::{assert_invariants, console_ids, named_console, rects};
 use karakuri_layout::{Axis, Hit, Layout, Point, Rect, Spec};
 
 fn at(l: &mut Layout, w: f32, h: f32) {
