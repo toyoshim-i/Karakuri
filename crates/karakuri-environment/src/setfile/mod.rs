@@ -5,6 +5,8 @@ pub mod binding;
 pub mod bundle;
 pub mod codec;
 pub mod summary;
+#[doc(hidden)]
+pub mod test_fixtures;
 pub mod types;
 
 #[cfg(test)]

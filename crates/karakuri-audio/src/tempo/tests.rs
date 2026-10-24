@@ -2,22 +2,12 @@ use super::*;
 use crate::analysis::{Analyzer, BLOCK, HOP};
 use std::f32::consts::TAU;
 
-const RATE: u32 = 48_000;
+#[path = "../../tests/common/mod.rs"]
+mod common;
 
-/// A click train at `bpm`, `seconds` long, with a click at sample 0.
-fn clicks(bpm: f32, seconds: f32, amplitude: f32) -> Vec<f32> {
-    let period = (60.0 / bpm * RATE as f32) as usize;
-    let len = (seconds * RATE as f32) as usize;
-    let mut samples = vec![0.0; len];
-    let mut at = 0;
-    while at < len {
-        for n in 0..64.min(len - at) {
-            samples[at + n] = amplitude * (1.0 - n as f32 / 64.0);
-        }
-        at += period;
-    }
-    samples
-}
+use common::clicks;
+
+const RATE: u32 = common::RATE;
 
 /// Analyse a signal and feed the tracker, exactly as the device does, with
 /// the tracking window centred at `centre` — which is the operator's

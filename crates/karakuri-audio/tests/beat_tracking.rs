@@ -3,12 +3,14 @@
 //! Feeds synthetic audio streams into [`Analyzer`], [`Tracker`], and [`BeatLock`] to verify
 //! steady-state tempo convergence and accurate visual beat alignment.
 
+mod common;
+
 use karakuri_audio::analysis::{Analyzer, BLOCK, HOP};
 use karakuri_audio::lock::{wrap_beats, BeatLock};
 use karakuri_audio::tempo::{Estimate, Tracker};
 use karakuri_signal::Oscillator;
 
-const RATE: usize = 48_000;
+const RATE: usize = common::RATE as usize;
 const DT: f32 = 1.0 / 60.0;
 
 /// A device buffer of 256 frames at 48 kHz, near enough — the number is not
@@ -23,20 +25,7 @@ const OUTPUT_LAG: f32 = 2.0 * DT + 0.012;
 /// A click train at `bpm` with a click at sample zero, so the beats are at
 /// exactly `k * 60 / bpm` seconds.
 fn clicks(bpm: f32, seconds: f32) -> Vec<f32> {
-    let period = (60.0 / bpm * RATE as f32) as usize;
-    let len = (seconds * RATE as f32) as usize;
-    let mut samples = vec![0.0; len];
-    let mut at = 0;
-    while at < len {
-        for n in 0..96.min(len - at) {
-            // A short burst with some spectral width, which is what an onset
-            // detector is looking for.
-            let decay = 1.0 - n as f32 / 96.0;
-            samples[at + n] = 0.8 * decay * if n % 2 == 0 { 1.0 } else { -1.0 };
-        }
-        at += period;
-    }
-    samples
+    common::clicks(bpm, seconds, 0.8)
 }
 
 fn music_phase(bpm: f32, at: f64) -> f32 {

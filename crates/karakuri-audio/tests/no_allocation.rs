@@ -3,6 +3,8 @@
 //! Uses a custom [`GlobalAlloc`] counting allocator to verify that [`Analyzer`] and [`Tracker`]
 //! perform no allocations after initialization during steady-state block processing.
 
+mod common;
+
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
@@ -39,23 +41,7 @@ static ALLOCATOR: Counting = Counting;
 
 /// Synthesizes a broadband click train at 128 BPM to exercise spectral analysis and tempo paths.
 fn signal(hops: usize) -> Vec<f32> {
-    let mut x: u32 = 0x9e37_7911;
-    let period = (60.0 / 128.0 * 48_000.0) as usize;
-    (0..BLOCK + hops * HOP)
-        .map(|n| {
-            x ^= x << 13;
-            x ^= x >> 17;
-            x ^= x << 5;
-            let noise = (x as f32 / u32::MAX as f32) * 2.0 - 1.0;
-            let since = n % period;
-            let click = if since < 64 {
-                1.0 - since as f32 / 64.0
-            } else {
-                0.0
-            };
-            noise * 0.05 + click * 0.9
-        })
-        .collect()
+    common::click_train_samples(128.0, BLOCK + hops * HOP, 0.9)
 }
 
 #[test]
