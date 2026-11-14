@@ -1,0 +1,7 @@
+{"t":"set","id":"vinyl_pop","v":1}
+{"t":"part","layer":"L1","path":"step_grid.kir"}
+{"t":"part","layer":"L4","path":"vinyl_pop.kir"}
+{"t":"capacity","layer":"L1","value":256}
+{"t":"bind","layer":"L4","key":"bounce","signal":"onset","curve":"pow2","range":[0.25,1.65]}
+{"t":"bind","layer":"L4","key":"groove","signal":"energy","curve":"smooth","range":[0.35,1.65]}
+{"t":"bind","layer":"L4","key":"wave","signal":"bass","curve":"smooth","range":[0.30,1.60]}

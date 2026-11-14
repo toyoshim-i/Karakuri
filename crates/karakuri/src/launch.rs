@@ -10,11 +10,11 @@ pub struct Sources {
 }
 
 impl Sources {
-    /// Returns default launch sources (`coil_vortex.kir` + `star_flares.kir`) located in the specified preset directory.
+    /// Returns default launch sources (`step_grid.kir` + `vinyl_pop.kir`) located in the specified preset directory.
     pub fn under(presets: &std::path::Path) -> Sources {
         Sources {
-            l1: presets.join("coil_vortex.kir"),
-            l4: presets.join("star_flares.kir"),
+            l1: presets.join("step_grid.kir"),
+            l4: presets.join("vinyl_pop.kir"),
         }
     }
 

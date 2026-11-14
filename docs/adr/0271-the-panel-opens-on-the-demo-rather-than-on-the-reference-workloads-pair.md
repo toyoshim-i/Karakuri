@@ -1,10 +1,10 @@
 ---
 id: 0271
 title: The panel opens on the demo rather than on the reference workload's pair
-status: accepted
+status: superseded
 date: 2026-09-07
 supersedes: []
-superseded_by: []
+superseded_by: [0397]
 principles: []
 tags: [panel, cli, examples, demo, docs]
 ---

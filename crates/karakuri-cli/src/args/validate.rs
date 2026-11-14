@@ -8,10 +8,10 @@ pub(crate) fn validate_args(args_out: &mut Args, size_given: bool) -> Result<(),
         // Only when nothing else named material: `--set` still wins.
         match args_out.demo.map(Demo::deck).filter(|d| !d.is_empty()) {
             Some(deck) => args_out.sets = deck,
-            // Default demo scene: examples/coil_vortex.kir with star_flares.kir renderer.
+            // Default demo scene: examples/step_grid.kir with vinyl_pop.kir renderer.
             None => args_out.sets.push((
-                Named::bare("examples/coil_vortex.kir"),
-                vec![Named::bare("examples/star_flares.kir")],
+                Named::bare("examples/step_grid.kir"),
+                vec![Named::bare("examples/vinyl_pop.kir")],
             )),
         }
     }

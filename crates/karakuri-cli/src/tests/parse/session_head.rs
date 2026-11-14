@@ -307,11 +307,11 @@ fn no_arguments_is_the_default_pair() {
     assert_eq!(
         args.sets,
         vec![(
-            Named::bare("examples/coil_vortex.kir"),
-            vec![Named::bare("examples/star_flares.kir")],
+            Named::bare("examples/step_grid.kir"),
+            vec![Named::bare("examples/vinyl_pop.kir")],
         )],
-        "the pair `examples/star_vortex.kset` names, which is what a run that said \
-         nothing opens on since ADR-0271"
+        "the pair `examples/vinyl_pop.kset` names, which is what a run that said \
+         nothing opens on since ADR-0397"
     );
 }
 
@@ -378,8 +378,8 @@ fn the_transport_demo_leaves_the_default_pair_alone() {
     assert_eq!(
         args.sets,
         vec![(
-            Named::bare("examples/coil_vortex.kir"),
-            vec![Named::bare("examples/star_flares.kir")],
+            Named::bare("examples/step_grid.kir"),
+            vec![Named::bare("examples/vinyl_pop.kir")],
         )]
     );
 }

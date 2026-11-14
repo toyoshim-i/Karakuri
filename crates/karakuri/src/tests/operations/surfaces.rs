@@ -85,11 +85,11 @@ fn the_two_flags_say_where_the_data_is_and_may_sit_on_either_side_of_the_pair() 
     let told = of(&["--presets", library]).expect("a library that is there");
     assert_eq!(
         told.sources.l1,
-        std::path::Path::new(library).join("coil_vortex.kir")
+        std::path::Path::new(library).join("step_grid.kir")
     );
     assert_eq!(
         told.sources.l4,
-        std::path::Path::new(library).join("star_flares.kir")
+        std::path::Path::new(library).join("vinyl_pop.kir")
     );
     assert_eq!(
         told.presets.as_ref().map(|presets| presets.found),

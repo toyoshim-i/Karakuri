@@ -298,7 +298,7 @@ number; new records continue from the end.
 | [ADR-0268](0268-a-vector-parameter-is-driven-one-component-at-a-time.md) | A vector parameter is driven one component at a time | 2026-09-06 | accepted |
 | [ADR-0269](0269-a-slot-that-is-drawn-is-stepped-and-a-preview-runs-at-the-rooms-tempo.md) | A slot that is drawn is stepped, and a preview runs at the room's tempo | 2026-09-07 | accepted |
 | [ADR-0270](0270-the-reference-workload-is-a-named-set-rather-than-whatever-the-default-pair-is.md) | The reference workload is a named Set rather than whatever the default pair is | 2026-09-07 | accepted |
-| [ADR-0271](0271-the-panel-opens-on-the-demo-rather-than-on-the-reference-workloads-pair.md) | The panel opens on the demo rather than on the reference workload's pair | 2026-09-07 | accepted |
+| [ADR-0271](0271-the-panel-opens-on-the-demo-rather-than-on-the-reference-workloads-pair.md) | The panel opens on the demo rather than on the reference workload's pair | 2026-09-07 | superseded by [ADR-0397](0397-the-default-launch-pair-is-step-grid-and-vinyl-pop.md) |
 | [ADR-0272](0272-the-window-has-a-minimum-and-only-one-of-adr-0250s-three-cases-is-real.md) | The window has a minimum, and only one of ADR-0250's three cases is real | 2026-09-07 | accepted |
 | [ADR-0273](0273-the-carry-lands-on-two-sets-of-rectangles-and-wears-a-face.md) | The carry lands on two sets of rectangles and wears a face | 2026-09-07 | accepted |
 | [ADR-0274](0274-a-control-is-a-row-in-the-consoles-own-table.md) | A control is a row in the console's own table | 2026-09-07 | accepted |
@@ -422,6 +422,7 @@ number; new records continue from the end.
 | [ADR-0394](0394-render-resolution-is-settled-solely-by-program-bay-selection-and-scaled-to-outputs.md) | Render resolution is settled solely by the Program bay selection and scaled to outputs | 2026-10-14 | accepted |
 | [ADR-0395](0395-mix-participation-is-arbitrated-internally-by-solo-and-mute-operations.md) | Mix participation is arbitrated internally by solo and mute operations | 2026-10-17 | accepted |
 | [ADR-0396](0396-mcp-capture-frame-shared-execution-step-counter-and-occluded-window-stepping.md) | MCP capture_frame shared execution, step counter, and occluded window stepping | 2026-10-20 | accepted |
+| [ADR-0397](0397-the-default-launch-pair-is-step-grid-and-vinyl-pop.md) | The default launch pair is step_grid and vinyl_pop | 2026-11-14 | accepted |
 
 
 ## Retired numbers

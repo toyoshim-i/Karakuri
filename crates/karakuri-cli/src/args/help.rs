@@ -16,7 +16,7 @@ sets — one deck slot each, composited in the order given, at most 4:
                         its procedure
   L1.kir L4.kir         the same thing, positionally, for one pair. Given
                         alongside --set it becomes the last slot
-  (nothing)             examples/coil_vortex.kir + examples/star_flares.kir
+  (nothing)             examples/step_grid.kir + examples/vinyl_pop.kir
 
 options:
   --render FILE         render one frame offscreen and stop

@@ -1,0 +1,351 @@
+// Vinyl Pop: graphic synth-pop turntable, liquid metaballs, and halftone waves.
+//
+// Fullscreen 2D vector motion-graphics renderer (`kind L4`, no `vertex` block)
+// built from hardware-antialiased (`fwidth`) analytical signed distance fields
+// in `point_coord` space, supporting standard 2D viewports as well as WebXR
+// Wall, Dome, and Kaleidosky projections.
+//
+// Emits straight-alpha cutouts (`alpha = 0` on empty space, `alpha = 1` on
+// graphic ink shapes) so four console decks loaded with this preset layer
+// cleanly under `over`, `add`, `max`, and wipes, while reading per-slot
+// `seed_salt` via `hash3` so each deck spins its own split-complementary
+// colorway, platter sway, and mirrored tonearm.
+//
+//     cargo run -p karakuri -- examples/step_grid.kir examples/vinyl_pop.kir
+//     cargo run -p karakuri-cli -- --take-in examples/vinyl_pop.kset
+//     cargo run -p karakuri-cli -- --load-set vinyl_pop
+
+proc vinyl_pop {
+  kind  L4
+  blend additive
+
+  // Beat-transient platter bounce, tonearm hop, and droplet kick; bind to onset.
+  param bounce   : float [0.0, 2.0] = 0.70
+
+  // Radial pill-equalizer and concentric groove arc energy; bind to energy.
+  param groove   : float [0.0, 2.0] = 0.80
+
+  // Background halftone sine-ribbon amplitude; bind to bass.
+  param wave     : float [0.0, 2.0] = 0.75
+
+  // Turntable and liquid droplet rotation rate multiplier.
+  param spin     : float [0.0, 2.5] = 1.0
+
+  // Base pop triad hue [0, 1] (default opens on flamingo-coral / cyan / lemon).
+  param hue      : float [0.0, 1.0] = 0.94
+
+  // Per-deck palette, platter sway, and tonearm mirror from slot seed_salt.
+  param variety  : float [0.0, 1.0] = 1.0
+
+  // Overall linear brightness multiplier.
+  param exposure : float [0.2, 3.0] = 0.96
+
+  fragment {
+    // Aspect-exact isotropic coordinates: `p.y` spans [-1, 1] bottom-to-top,
+    // `p.x` scales by framebuffer aspect ratio; `aa` is ~1.1 screen pixels.
+    let fw  = max(fwidth(point_coord), vec2(0.0002));
+    let asp = clamp(fw.y / fw.x, 0.5, 3.5);
+    let p   = vec2((point_coord.x - 0.5) * 2.0 * asp, (0.5 - point_coord.y) * 2.0);
+    let aa  = fw.y * 2.1;
+
+    // Per-slot signature from `seed_salt` so Decks A-D spin distinct records.
+    let sig   = hash3(1u);
+    let h0    = fract(hue + (sig.x - 0.34) * 0.54 * variety);
+    var dir_s = 1.0;
+    if sig.y > 0.52 && variety > 0.5 {
+      dir_s = -1.0;
+    }
+    let ph0 = sig.z * 6.2831853 * variety;
+
+    // Gouache screen-print pop palette in linear RGB: split-complementary triad
+    // (`h0`, `h0 + 0.60`, `h0 + 0.21`) warmed with 10% sticker cream.
+    let c_cream = vec3(0.977, 0.913, 0.810);
+    let c_ink   = vec3(0.006, 0.005, 0.017);
+    let c_vinyl = vec3(0.012, 0.010, 0.036);
+    let c_pri   = mix(hsv_to_rgb(vec3(h0, 0.78, 0.94)), c_cream, vec3(0.10));
+    let c_sec   = mix(hsv_to_rgb(vec3(fract(h0 + 0.60), 0.80, 0.92)), c_cream, vec3(0.10));
+    let c_acc   = mix(hsv_to_rgb(vec3(fract(h0 + 0.21), 0.80, 0.98)), c_cream, vec3(0.10));
+
+    // Polynomial beat envelopes and gentle per-deck figure-8 turntable sway.
+    let bt       = max(beats, 0.0);
+    let bf       = fract(bt);
+    let b1       = 1.0 - bf;
+    let beat_env = b1 * b1 * b1 * b1;
+    let b4       = 1.0 - fract(bt * 0.25);
+    let bar_env  = b4 * b4 * b4;
+    let kick     = 1.0 + (0.060 * bounce * beat_env + 0.032 * bar_env);
+
+    let deck_off = vec2(
+      cos(t * 0.42 * dir_s + ph0) * 0.20,
+      sin(t * 0.58 + ph0 * 1.7) * 0.08
+    ) * variety;
+    let pc = p - deck_off;
+
+    var col = vec3(0.0);
+    var cov = 0.0;
+
+    // Rotated Ben-Day halftone dot matrix for screen-print pop shading.
+    let hg    = vec2(p.x * 0.866 - p.y * 0.5, p.x * 0.5 + p.y * 0.866) * 26.0;
+    let h_dot = length(fract(hg) - vec2(0.5));
+    let dots  = 1.0 - smoothstep(0.25, 0.34, h_dot);
+
+    // =========================================================================
+    // 1. LAYERED HALFTONE SINE RIBBONS (CRISP CREAM STICKER BORDERS)
+    // =========================================================================
+    let x_fade = 1.0 - smoothstep(1.18, 1.76, abs(p.x));
+    let w_amp  = (0.10 + 0.11 * wave) * x_fade;
+    let y_off  = (sig.y - 0.5) * 0.22 * variety;
+    let y_w1   = p.y - (0.25 + y_off + w_amp * sin(p.x * 2.4 - t * 2.3 * dir_s + ph0));
+    let y_w2   = p.y - (-0.25 + y_off + w_amp * cos(p.x * 2.0 + t * 1.9 * dir_s - ph0));
+    let d_rib1 = abs(y_w1) - 0.066 * x_fade;
+    let d_rib2 = abs(y_w2) - 0.056 * x_fade;
+    let vis_x  = step(0.02, x_fade);
+
+    let m_r1_out = (1.0 - smoothstep(-aa, aa, d_rib1)) * vis_x;
+    let m_r1_key = 1.0 - smoothstep(-aa, aa, d_rib1 + 0.011);
+    let m_r1_in  = 1.0 - smoothstep(-aa, aa, d_rib1 + 0.019);
+    let r1_fill  = mix(c_sec * 0.58, c_sec * 1.05, vec3(dots));
+    let r1_rgb   = mix(c_cream, mix(c_ink, r1_fill, vec3(m_r1_in)), vec3(m_r1_key));
+    col          = mix(col, r1_rgb, vec3(m_r1_out));
+    cov          = max(cov, m_r1_out * 0.94);
+
+    let m_r2_out = (1.0 - smoothstep(-aa, aa, d_rib2)) * vis_x;
+    let m_r2_key = 1.0 - smoothstep(-aa, aa, d_rib2 + 0.011);
+    let m_r2_in  = 1.0 - smoothstep(-aa, aa, d_rib2 + 0.019);
+    let r2_fill  = mix(c_pri * 0.58, c_pri * 1.05, vec3(dots));
+    let r2_rgb   = mix(c_cream, mix(c_ink, r2_fill, vec3(m_r2_in)), vec3(m_r2_key));
+    col          = mix(col, r2_rgb, vec3(m_r2_out));
+    cov          = max(cov, m_r2_out * 0.94);
+
+    // =========================================================================
+    // 2. RADIAL 20-PILL SPECTRUM EQUALIZER CROWN (O(1) POLAR FOLD)
+    // =========================================================================
+    let q        = pc / kick;
+    let rq       = length(q);
+    let ang_q    = atan2(q.y, q.x);
+    let sec_w    = 0.31415927;
+    let p_id     = floor((ang_q + 3.14159265) / sec_w);
+    let d_ang    = ang_q - ((p_id + 0.5) * sec_w - 3.14159265);
+    let local_p  = vec2(rq * cos(d_ang), rq * sin(d_ang));
+
+    let eq_w1    = 0.5 + 0.5 * sin(p_id * 1.2566 - bt * 3.14159265);
+    let eq_w2    = 0.5 + 0.5 * cos(p_id * 2.1991 + bt * 6.2831853);
+    let eq_lvl   = (0.38 * eq_w1 + 0.62 * eq_w2 * eq_w2) * (0.45 + 0.55 * groove);
+    let r_in     = 0.555;
+    let r_out    = 0.592 + eq_lvl * 0.165 + beat_env * 0.032 * bounce;
+    let d_pill   = length(local_p - vec2(clamp(local_p.x, r_in, r_out), 0.0)) - 0.020;
+
+    let m_p_rim  = 1.0 - smoothstep(-aa, aa, d_pill - 0.008);
+    let m_p_fill = 1.0 - smoothstep(-aa, aa, d_pill);
+    let p_col    = mix(c_sec, c_acc, vec3(clamp((local_p.x - r_in) / 0.18, 0.0, 1.0)));
+    col          = mix(col, mix(c_ink, p_col, vec3(m_p_fill)), vec3(m_p_rim));
+    cov          = max(cov, m_p_rim);
+
+    // =========================================================================
+    // 3. LIQUID-POP SMOOTH-UNION METABALL CLUSTERS (HALF-PLANE FOLDED TRIOS)
+    // =========================================================================
+    // Two opposing 3-droplet clusters folded across `ax0` so 3 loop iterations
+    // render all 6 droplets with smooth polynomial `smin` fusion.
+    let orb0   = 0.55 + t * 0.44 * spin * dir_s + ph0;
+    let ax0    = vec2(cos(orb0), sin(orb0));
+    let grp    = step(0.0, -dot(pc, ax0));
+    let s_grp  = 1.0 - 2.0 * grp;
+    let base_a = orb0 + grp * 3.14159265;
+    let osc_sp = 0.23 + 0.11 * sin(t * 1.65 + grp * 2.1);
+    let rad_m  = (0.76 + 0.06 * sin(t * 1.35 + grp * 1.7)) * kick;
+
+    var d_meta = 10.0;
+    var g_meta = vec2(0.0);
+    var m_tint = 0.0;
+    var w_sum  = 0.0001;
+    let k_smin = 0.185;
+
+    for i in 0..3 {
+      let sub  = float(i);
+      let orb  = base_a + (sub - 1.0) * osc_sp;
+      let hb   = 1.0 - fract(bt - sub * 0.25);
+      let b_r  = 0.098 + 0.022 * (sub - 1.0) * s_grp + 0.042 * bounce * hb * hb * hb;
+      let ctr  = vec2(cos(orb) * rad_m * 1.08, sin(orb) * rad_m * 0.88);
+
+      let diff = pc - ctr;
+      let dist = length(diff);
+      let di   = dist - b_r;
+
+      let h_u  = clamp(0.5 + 0.5 * (d_meta - di) / k_smin, 0.0, 1.0);
+      d_meta   = mix(d_meta, di, h_u) - k_smin * h_u * (1.0 - h_u);
+
+      let wt   = 1.0 / (1.0 + max(di + 0.08, 0.0) * 28.0);
+      let wt2  = wt * wt;
+      g_meta   = g_meta + (diff / max(dist, 0.001)) * wt2;
+      m_tint   = m_tint + (sub * 0.42 + grp * 0.16) * wt2;
+      w_sum    = w_sum + wt2;
+    }
+
+    let m_mshad  = (1.0 - smoothstep(0.01, 0.065, d_meta)) * 0.38;
+    col          = col * (1.0 - m_mshad);
+
+    let n_meta   = g_meta / max(length(g_meta), 0.001);
+    let meta_rgb = mix(c_pri, c_acc, vec3(clamp(m_tint / w_sum, 0.0, 1.0)));
+
+    let m_stick  = 1.0 - smoothstep(-aa, aa, d_meta - 0.022);
+    let m_key    = 1.0 - smoothstep(-aa, aa, d_meta - 0.008);
+    let m_fill   = 1.0 - smoothstep(-aa, aa, d_meta + 0.005);
+
+    let shade_sd = clamp(dot(n_meta, vec2(0.65, -0.76)), 0.0, 1.0);
+    let shaded_m = mix(meta_rgb, meta_rgb * 0.62 + c_sec * 0.22, vec3(step(h_dot, shade_sd * 0.40)));
+
+    let bean     = smoothstep(0.70, 0.80, dot(n_meta, vec2(-0.62, 0.78)))
+                 * smoothstep(-0.052, -0.020, d_meta)
+                 * (1.0 - smoothstep(-0.016, -0.007, d_meta));
+    let in_meta  = mix(shaded_m, c_cream, vec3(bean * 0.92));
+    let stick_c  = mix(c_cream, mix(c_ink, in_meta, vec3(m_fill)), vec3(m_key));
+    col          = mix(col, stick_c, vec3(m_stick));
+    cov          = max(cov, m_stick);
+
+    // =========================================================================
+    // 4. CENTRAL SYNTH-VINYL PLATTER, GROOVE ARCS & SPLIT WAVE LABEL
+    // =========================================================================
+    let spin_a   = t * 1.35 * spin * dir_s - 0.18 * sin(bt * 1.5707963) * dir_s + ph0;
+    let d_disc   = rq - 0.500;
+
+    let m_shad   = (1.0 - smoothstep(0.0, 0.055, length(q - vec2(0.026, -0.032)) - 0.500)) * 0.52;
+    col          = col * (1.0 - m_shad);
+
+    let m_outer  = 1.0 - smoothstep(-aa, aa, d_disc - 0.020);
+    let m_trim   = 1.0 - smoothstep(-aa, aa, d_disc - 0.007);
+    let m_vinyl  = 1.0 - smoothstep(-aa, aa, d_disc);
+
+    // Anisotropic conic sheen (`cos^6` via multiplies) + micro-grooves.
+    let cs_v     = cos(ang_q - spin_a * 0.45 + 0.65);
+    let cs_v2    = cs_v * cs_v;
+    let sheen_v  = cs_v2 * cs_v2 * cs_v2;
+    let micro_g  = 0.5 + 0.5 * sin(rq * 260.0);
+    var v_surf   = c_vinyl * (0.78 + 0.34 * micro_g)
+                 + mix(c_sec, c_pri, vec3(0.45)) * sheen_v * (0.25 + 0.12 * micro_g);
+
+    // 4 concentric synth-arc tracks in O(1) via radial band snapping.
+    let track_f  = clamp(floor((rq - 0.200) / 0.070), 0.0, 3.0);
+    let r_trk    = 0.235 + track_f * 0.070;
+    let t_odd    = mod(track_f, 2.0);
+    let t_dir    = 1.0 - 2.0 * t_odd;
+    let a_trk    = fract((ang_q - spin_a * (0.8 + 0.3 * track_f) * t_dir) * 0.15915494 + track_f * 0.21);
+    let span     = 0.24 + 0.18 * groove + 0.08 * sin(bt * 1.5707963 + track_f);
+    let in_arc   = smoothstep(0.0, 0.02, a_trk) * (1.0 - smoothstep(span, span + 0.02, a_trk));
+    let m_trk    = (1.0 - smoothstep(-aa, aa, abs(rq - r_trk) - 0.0145))
+                 * in_arc * step(0.200, rq) * step(rq, 0.480);
+    let trk_col  = mix(mix(c_sec, c_acc, vec3(step(0.5, t_odd))), c_pri, vec3(step(2.5, track_f)));
+    v_surf       = mix(v_surf, trk_col, vec3(m_trk));
+
+    // Split S-wave two-tone Pop Record Label & center spindle punch-out.
+    let ca_s     = cos(spin_a);
+    let sa_s     = sin(spin_a);
+    let q_rot    = vec2(ca_s * q.x + sa_s * q.y, -sa_s * q.x + ca_s * q.y);
+    let side_lbl = smoothstep(-aa, aa, q_rot.y - 0.044 * sin(q_rot.x * 17.5));
+    let lbl_fill = mix(c_pri, c_acc, vec3(side_lbl));
+    let d_lbl    = rq - 0.178;
+    let m_lbl_r  = 1.0 - smoothstep(-aa, aa, d_lbl - 0.012);
+    let m_lbl    = 1.0 - smoothstep(-aa, aa, d_lbl);
+    v_surf       = mix(v_surf, mix(c_cream, lbl_fill, vec3(m_lbl)), vec3(m_lbl_r));
+
+    v_surf       = mix(v_surf, c_cream, vec3(1.0 - smoothstep(-aa, aa, length(q_rot - vec2(0.102, 0.040)) - 0.023)));
+    let d_hole   = rq - 0.035;
+    let m_hole   = 1.0 - smoothstep(-aa, aa, d_hole);
+    v_surf       = mix(v_surf, c_ink, vec3(1.0 - smoothstep(-aa, aa, d_hole - 0.010)));
+
+    let disc_rgb = mix(c_cream, mix(c_ink, v_surf, vec3(m_vinyl)), vec3(m_trim));
+    let disc_cov = m_outer * (1.0 - m_hole * 0.85);
+    col          = mix(col, disc_rgb, vec3(disc_cov));
+    cov          = max(cov * (1.0 - m_hole * 0.6), disc_cov);
+
+    // =========================================================================
+    // 5. VECTOR DJ TONEARM & STYLUS HEADSHELL (MIRRORED BY `dir_s`)
+    // =========================================================================
+    let qa       = vec2(q.x * dir_s, q.y);
+    let piv      = vec2(0.64, 0.36);
+    let needle   = vec2(0.355 + 0.012 * sin(t * 0.9), -0.145 + 0.016 * beat_env * bounce);
+    let arm_v    = needle - piv;
+    let arm_len  = length(arm_v);
+    let hd_dir   = arm_v / arm_len;
+    let hd_nrm   = vec2(-hd_dir.y, hd_dir.x);
+    let arm_h    = clamp(dot(qa - piv, hd_dir) / arm_len, -0.18, 1.0);
+    let s_bend   = sin(clamp(arm_h, 0.0, 1.0) * 6.2831853) * 0.018;
+    let d_shaft  = length((qa - piv) - arm_v * arm_h - hd_nrm * s_bend) - 0.013;
+
+    let d_cwt    = length(qa - (piv - hd_dir * 0.095)) - 0.032;
+    let d_gimbal = length(qa - piv) - 0.068;
+    let hd_rel   = qa - needle;
+    let hd_loc   = vec2(dot(hd_rel, hd_dir), dot(hd_rel, hd_nrm));
+    let d_head   = max(abs(hd_loc.x + 0.018) - 0.042, abs(hd_loc.y) - 0.024) - 0.006;
+
+    let d_arm_u  = min(min(d_shaft, d_cwt), min(d_gimbal, d_head));
+    col          = col * (1.0 - (1.0 - smoothstep(0.005, 0.045, d_arm_u)) * 0.42);
+
+    let m_a_out  = 1.0 - smoothstep(-aa, aa, d_arm_u - 0.009);
+    let m_a_in   = 1.0 - smoothstep(-aa, aa, d_arm_u);
+    var arm_fill = c_cream;
+    arm_fill     = mix(arm_fill, c_sec, vec3(1.0 - smoothstep(-aa, aa, d_gimbal + 0.018)));
+    arm_fill     = mix(arm_fill, c_ink, vec3(1.0 - smoothstep(-aa, aa, d_gimbal + 0.042)));
+    arm_fill     = mix(arm_fill, c_acc, vec3(1.0 - smoothstep(-aa, aa, d_head)));
+    arm_fill     = mix(arm_fill, c_pri, vec3(1.0 - smoothstep(-aa, aa, d_cwt)));
+
+    col          = mix(col, mix(c_ink, arm_fill, vec3(m_a_in)), vec3(m_a_out));
+    cov          = max(cov, m_a_out);
+
+    // Stylus spark riding the vinyl groove on beat transients.
+    let d_spark  = length(qa - (needle + hd_dir * 0.022));
+    let st_glow  = (0.45 + 0.75 * beat_env * bounce) / (1.0 + d_spark * d_spark * 1600.0);
+    col          = col + mix(c_cream, c_acc, vec3(0.4)) * st_glow;
+    cov          = clamp(cov + st_glow * 0.65, 0.0, 1.0);
+
+    // =========================================================================
+    // 6. O(1) QUADRANT-FOLDED MEMPHIS-POP BADGES & 4-POINT SPARKLES
+    // =========================================================================
+    let step_a   = (floor(bt) + smoothstep(0.0, 0.30, bf)) * 1.5707963 * dir_s;
+    let cs       = cos(step_a);
+    let ss       = sin(step_a);
+
+    let b_base   = 0.58 + t * 0.14 * dir_s + ph0 * 0.75;
+    let bp0      = p - deck_off * 0.5;
+    let raw_ang  = atan2(bp0.y / 0.66, bp0.x / 1.24);
+
+    // Nearest of the 4 peripheral badges (`+` and `○` alternating).
+    let q_idx    = floor((raw_ang - b_base + 0.7853982) * 0.63661977);
+    let fm       = mod(q_idx, 4.0);
+    let b_ang    = b_base + q_idx * 1.5707963;
+    let b_rad    = 0.96 + 0.08 * sin(fm * 2.1 + t * 0.8 + ph0);
+    let bp       = bp0 - vec2(cos(b_ang) * b_rad * 1.24, sin(b_ang) * b_rad * 0.66);
+    let brot     = vec2(cs * bp.x - ss * bp.y, ss * bp.x + cs * bp.y);
+
+    let d_pl     = min(max(abs(brot.x) - 0.062, abs(brot.y) - 0.013),
+                       max(abs(brot.x) - 0.013, abs(brot.y) - 0.062));
+    let d_rg     = abs(length(bp) - (0.088 + 0.018 * beat_env)) - 0.010;
+    let is_rg    = step(0.5, mod(fm, 2.0));
+    let m_bdg    = 1.0 - smoothstep(-aa, aa, mix(d_pl, d_rg, is_rg));
+    let b_col    = mix(mix(c_cream, c_acc, vec3(0.55)), c_sec, vec3(is_rg * 0.7));
+    col          = mix(col, b_col, vec3(m_bdg));
+    cov          = max(cov, m_bdg);
+
+    // Nearest of the 4 companion concave sparkles (`✦`).
+    let s_base   = b_base + 0.42;
+    let raw_sa   = atan2(bp0.y / 0.76, bp0.x / 0.98);
+    let s_idx    = floor((raw_sa - s_base + 0.7853982) * 0.63661977);
+    let fs       = mod(s_idx, 4.0);
+    let s_ang    = s_base + s_idx * 1.5707963;
+    let sp       = abs(bp0 - vec2(cos(s_ang) * 0.98, sin(s_ang) * 0.76));
+    let tw0      = 0.5 + 0.5 * sin(bt * 3.14159265 + fs * 1.5707963);
+    let tw       = tw0 * tw0 * tw0;
+    let sp_sz    = (0.042 + 0.052 * tw) * kick;
+    let d_st     = (sqrt(max(sp.x, 0.0001)) + sqrt(max(sp.y, 0.0001))) - sqrt(sp_sz);
+    let m_st     = (1.0 - smoothstep(-aa * 0.8, aa * 0.8, d_st)) * step(0.08, tw);
+    col          = mix(col, mix(c_cream, c_acc, vec3(0.32)) * 1.16, vec3(m_st));
+    cov          = max(cov, m_st);
+
+    // Soft rational neon halo hugging the platter, leaving outer canvas crisp.
+    let dr_amb   = max(length(pc) - 0.44, 0.0);
+    let amb_glow = (0.09 + 0.07 * beat_env) / (1.0 + dr_amb * dr_amb * 18.0);
+    let out_rgb  = (col + mix(c_pri, c_sec, vec3(0.5)) * amb_glow * (1.0 - cov)) * exposure;
+    let out_cov  = clamp(cov + amb_glow * 0.45, 0.0, 1.0);
+
+    color = vec4(out_rgb, out_cov);
+  }
+}
