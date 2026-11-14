@@ -1,0 +1,14 @@
+{"t":"set","id":"valkyrie_breach","v":1}
+{"t":"part","layer":"L1","path":"valkyrie_breach.kir"}
+{"t":"part","layer":"L3","path":"valkyrie_chase.kir"}
+{"t":"part","layer":"L4","path":"valkyrie_armor.kir"}
+{"t":"part","layer":"L4","index":1,"path":"valkyrie_sky.kir"}
+{"t":"part","layer":"L5","path":"bloom.kir"}
+{"t":"part","layer":"L5","index":1,"path":"chroma_burst.kir"}
+{"t":"param","layer":"L5","index":0,"key":"amount","value":0.48}
+{"t":"param","layer":"L5","index":1,"key":"amount","value":0.18}
+{"t":"param","layer":"L5","index":1,"key":"spread","value":0.024}
+{"t":"bind","layer":"L1","key":"surge","signal":"onset","curve":"pow2","range":[0.25,1.65]}
+{"t":"bind","layer":"L1","key":"pulse","signal":"energy","curve":"smooth","range":[0.35,1.55]}
+{"t":"bind","layer":"L1","key":"quake","signal":"bass","curve":"smooth","range":[0.35,1.80]}
+{"t":"bind","layer":"L4","index":1,"key":"flare","signal":"onset","curve":"pow2","range":[0.20,1.60]}

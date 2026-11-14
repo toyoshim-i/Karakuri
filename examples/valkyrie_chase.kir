@@ -1,0 +1,81 @@
+// High-speed banking chase camera for `valkyrie_breach`.
+//
+// Evaluates the exact canyon centerline spline ahead and behind the Valkyrie
+// core so the camera remains inside the clear viaduct corridor around every
+// bend, banking into horizontal turns while framing both the full six-winged
+// Valkyrie silhouette and the winding cathedral canyon ahead.
+//
+//     cargo run -p karakuri-cli -- --take-in examples/valkyrie_breach.kset
+//     cargo run -p karakuri-cli -- --load-set valkyrie_breach
+
+proc valkyrie_chase {
+  kind L3
+
+  // Forward flight velocity multiplier; matches `valkyrie_breach` so a bare
+  // `speed` parameter update keeps camera and canyon spline locked together.
+  param speed  : float [0.0, 2.5] = 1.0
+
+  // Mean pursuit distance behind the Valkyrie rig in world units.
+  param follow : float [5.5, 16.0] = 9.4
+
+  // Lateral and vertical camera weave amplitude inside the flight corridor.
+  param sway   : float [0.0, 2.0] = 1.0
+
+  // Roll banking intensity into canyon bends and lateral weaves.
+  param bank   : float [0.0, 1.8] = 1.0
+
+  // Wide-angle vertical field of view in radians for supersonic parallax.
+  param lens   : float [0.65, 1.65] = 1.05
+
+  camera {
+    let travel = t * speed * 26.0;
+
+    // Canyon anchor at Valkyrie station `s0 = travel`.
+    let cx0    = sin(travel * 0.028) * 14.0 + cos(travel * 0.063) * 4.2;
+    let cy0    = cos(travel * 0.021) * 5.0 + sin(travel * 0.049) * 2.0;
+
+    // Camera station behind the Valkyrie (+Z behind origin).
+    let dolly  = follow + 1.45 * sin(t * 0.21) * sway;
+    let s_cam  = travel - dolly;
+    let cx_cam = sin(s_cam * 0.028) * 14.0 + cos(s_cam * 0.063) * 4.2 - cx0;
+    let cy_cam = cos(s_cam * 0.021) * 5.0 + sin(s_cam * 0.049) * 2.0 - cy0;
+    let dcx_c  = cos(s_cam * 0.028) * 0.392 - sin(s_cam * 0.063) * 0.2646;
+    let dcy_c  = -sin(s_cam * 0.021) * 0.105 + cos(s_cam * 0.049) * 0.098;
+    let ddcx_c = -sin(s_cam * 0.028) * 0.01098 - cos(s_cam * 0.063) * 0.01667;
+
+    let fwd_c  = normalize(vec3(dcx_c, dcy_c, -1.0));
+    let rgt_c  = normalize(cross(fwd_c, vec3(0.0, 1.0, 0.0)));
+    let up_c   = cross(rgt_c, fwd_c);
+
+    // Sweeps from low dramatic chase shots up over the Valkyrie's shoulder so
+    // the winding canyon arches and overhead eclipse command the upper frame.
+    let cam_x  = (sin(t * 0.29) * 2.35 + sin(t * 0.85 - 0.45) * 0.65) * sway;
+    let cam_y  = 0.85 + (1.45 * sin(t * 0.24 + 0.5) - 0.30 * cos(t * 0.53)) * sway;
+    let p_eye  = vec3(cx_cam, cy_cam, dolly) + rgt_c * cam_x + up_c * cam_y;
+
+    // Aim slightly above and ahead of the Valkyrie into the curving viaduct.
+    let look_d = 15.0;
+    let s_aim  = travel + look_d;
+    let cx_aim = sin(s_aim * 0.028) * 14.0 + cos(s_aim * 0.063) * 4.2 - cx0;
+    let cy_aim = cos(s_aim * 0.021) * 5.0 + sin(s_aim * 0.049) * 2.0 - cy0;
+
+    let v_wx   = sin(t * 0.85) * 0.75;
+    let v_wy   = -0.35 + cos(t * 1.15) * 0.30;
+    let p_aim  = vec3(cx_aim * 0.60 + v_wx, cy_aim * 0.60 + v_wy + 0.65, -look_d * 0.60);
+
+    let fwd    = normalize(p_aim - p_eye);
+    let right  = normalize(cross(fwd, vec3(0.0, 1.0, 0.0)));
+    let top    = cross(right, fwd);
+
+    let turn_b = clamp(ddcx_c * 15.0, -0.45, 0.45);
+    let sway_b = cos(t * 0.29) * 0.14 * sway;
+    let roll   = (turn_b + sway_b) * bank;
+
+    eye    = p_eye;
+    target = p_aim;
+    up     = top * cos(roll) + right * sin(roll);
+    fov_y  = lens;
+    near   = 0.15;
+    far    = 135.0;
+  }
+}

@@ -1,0 +1,109 @@
+// Opaque faceted titanium-obsidian mecha armor renderer for `valkyrie_breach`.
+//
+// Antialiases four-sided outer bevels and recessed circuit inlays across every
+// polyhedron face using `fwidth(uv)` without diagonal triangle seams. Shades
+// facets with screen-space flat normals (`flat_normal`), dual light sources
+// (warm solar Valkyrie reactor core + cool forward celestial eclipse key),
+// grazing Fresnel rim sheen, and twilight horizon haze matching `valkyrie_sky`.
+//
+//     cargo run -p karakuri-cli -- --take-in examples/valkyrie_breach.kset
+//     cargo run -p karakuri-cli -- --load-set valkyrie_breach
+
+proc valkyrie_armor {
+  kind  L4
+  blend opaque
+
+  consumes position, uv, tint, size
+
+  // Brightness of the glowing outer quad bevels and recessed circuit inlays.
+  param neon     : float [0.0, 8.0] = 1.48
+
+  // Metallic Blinn-Phong specular glint intensity on angled armor facets.
+  param glint    : float [0.0, 6.0] = 0.95
+
+  // Distance at which distant canyon arches and towers melt into twilight haze.
+  param fog      : float [15.0, 120.0] = 54.0
+
+  // Master exposure multiplier.
+  param exposure : float [0.2, 4.0] = 0.95
+
+  vertex {
+    clip       = camera * vec4(position, 1.0);
+    point_rate = 1.0;
+  }
+
+  fragment {
+    // Recover world-space camera position from the view-projection matrix.
+    let c0 = camera * vec4(1.0, 0.0, 0.0, 0.0);
+    let c1 = camera * vec4(0.0, 1.0, 0.0, 0.0);
+    let c2 = camera * vec4(0.0, 0.0, 1.0, 0.0);
+    let c3 = camera * vec4(0.0, 0.0, 0.0, 1.0);
+    let r0 = vec3(c0.x, c1.x, c2.x);
+    let r1 = vec3(c0.y, c1.y, c2.y);
+    let r3 = vec3(c0.w, c1.w, c2.w);
+    let k13 = cross(r1, r3);
+    let eye_at = -(c3.x * k13 + c3.y * cross(r3, r0) + c3.w * cross(r0, r1)) / dot(r0, k13);
+
+    // Camera view vector and camera-facing flat facet normal.
+    let to_eye = eye_at - position;
+    let dist   = length(to_eye);
+    let v      = to_eye / max(dist, 0.0001);
+    var n      = flat_normal(position);
+    if dot(n, v) < 0.0 {
+      n = -n;
+    }
+
+    // Derivative-antialiased quad-face bevels & recessed panel frame (no diagonal split).
+    let auv     = abs(uv);
+    let fw      = max(fwidth(uv), vec2(0.0005));
+    let px_edge = (vec2(1.0) - auv) / fw;
+    let d_outer = min(px_edge.x, px_edge.y);
+    let bevel   = 1.0 - smoothstep(0.35, 1.35, d_outer);
+    let halo    = exp(-max(d_outer, 0.0) * 0.42) * 0.16;
+
+    let box_d   = max(auv.x, auv.y);
+    let d_in    = abs(box_d - 0.56) / max(fw.x, fw.y);
+    let inlay   = (1.0 - smoothstep(0.40, 1.35, d_in)) * smoothstep(0.24, 0.90, size);
+
+    // Dual lighting:
+    //   1. Warm point light from the Valkyrie singularity reactor near (0, 0.1, 0)
+    //   2. Forward-overhead celestial eclipse directional rim light
+    let to_core  = vec3(0.0, 0.10, 0.0) - position;
+    let d_core   = length(to_core);
+    let l_core   = to_core / max(d_core, 0.0001);
+    let core_att = 1.0 / (1.0 + d_core * d_core * 0.022);
+
+    let l_sky    = vec3(0.1818, 0.6263, -0.7576);
+    let diff_c   = max(dot(n, l_core), 0.0) * core_att;
+    let diff_s   = max(dot(n, l_sky), 0.0);
+
+    let h_core   = normalize(l_core + v);
+    let h_sky    = normalize(l_sky + v);
+    let spec_c   = pow(max(dot(n, h_core), 0.0), 64.0) * glint * core_att * 1.15;
+    let spec_s   = pow(max(dot(n, h_sky), 0.0), 56.0) * glint * 0.45 * step(0.0, diff_s);
+    let nv1      = 1.0 - max(dot(n, v), 0.0);
+    let fresnel  = nv1 * nv1 * nv1;
+
+    // Deep obsidian-gunmetal facet interior so 3D faces keep strong tonal contrast.
+    let armor    = vec3(0.008, 0.012, 0.026)
+                 + tint * (0.04 + 0.30 * diff_c + 0.16 * diff_s + 0.22 * fresnel);
+    let spec_rgb = vec3(1.0, 0.80, 0.55) * spec_c + vec3(0.55, 0.85, 1.0) * spec_s;
+
+    // Crisp laser bevels modulated by `size` (heat) without saturating whole faces.
+    let heat     = clamp(size, 0.0, 1.35);
+    let edge_col = tint * (bevel + halo + inlay * 0.65) * neon * (0.38 + heat * 0.72)
+                 + vec3(bevel * heat * heat * 0.22);
+
+    let lit  = armor + spec_rgb + edge_col;
+    let d_f  = dist / fog;
+    let keep = 1.0 / (1.0 + d_f * d_f);
+
+    // Horizon haze tinted warmer near the forward eclipse and deep indigo elsewhere.
+    let sun_dir = vec3(0.1604, 0.3008, -0.9401);
+    let s_dot   = max(dot(-v, sun_dir), 0.0);
+    let sun_k   = s_dot * s_dot * s_dot * s_dot;
+    let haze    = vec3(0.008, 0.014, 0.040) + vec3(0.070, 0.026, 0.055) * sun_k;
+
+    color = vec4(mix(haze, lit, vec3(keep)) * exposure, 1.0);
+  }
+}

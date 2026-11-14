@@ -1,0 +1,615 @@
+// Valkyrie Breach: high-speed procedural polyhedral flight through an endless
+// winding electromagnetic railgun canyon.
+//
+// Partitions 3,840 solid six-sided 3D polyhedra (46,080 triangles, 138,240
+// vertices) across four synchronized architectural and kinetic systems:
+//   1. Seraphic Valkyrie Interceptor & Six Sculpted Mecha-Wings (480 bodies):
+//      forward-swept spearhead fuselage, dorsal crystal reactor core, angled
+//      gyro-booster halo ring, and three pairs of wide articulated armored
+//      pinion wings that flex and fan open on beat transients.
+//   2. Railgun Cathedral Arches & Super-Gates (1,680 bodies): 60 world-locked
+//      segmented Gothic-mecha viaduct ribs and cantilevered accelerator jaws
+//      curving and banking in 3D space with travelling electromagnetic pulses.
+//   3. Seismic Reactor Trench & Skyline Monoliths (1,152 bodies): twin beveled
+//      mag-lev guideway rails over an abyssal molten chasm flanked by staggered
+//      rows of towering skyline monoliths driven by bass waves.
+//   4. Helical Plasma Conduits & Slipstream Escort Darts (528 bodies): twin
+//      corkscrewing energy chevron rails and high-velocity peripheral wake shards.
+//
+// Each 36-vertex polyhedron emits quad-face coordinates in [-1, 1]^2 on `uv`
+// for diagonal-free beveled panel rendering in `valkyrie_armor.kir`.
+//
+//     cargo run -p karakuri-cli -- --take-in examples/valkyrie_breach.kset
+//     cargo run -p karakuri-cli -- --load-set valkyrie_breach
+
+proc valkyrie_breach {
+  kind     L1
+  topology triangles
+  capacity [13824, 294912] = 138240   // 3,840 solid 3D polyhedra * 36 vertices
+
+  // Forward flight velocity multiplier; shared with `valkyrie_chase`.
+  param speed  : float [0.0, 2.5] = 1.0
+
+  // Transient wing flare and railgun coil recoil; bind to onset.
+  param surge  : float [0.0, 2.5] = 0.75
+
+  // Harmonic wing-beat amplitude and plasma conduit drive; bind to energy.
+  param pulse  : float [0.0, 2.5] = 0.80
+
+  // Seismic skyline monolith lift amplitude; bind to bass.
+  param quake  : float [0.0, 2.5] = 0.85
+
+  // Wing span opening factor for the six-winged Valkyrie rig.
+  param wings  : float [0.5, 1.6] = 1.0
+
+  // Primary canyon palette hue [0, 1]; Valkyrie sits on the warm complement.
+  param hue    : float [0.0, 1.0] = 0.57
+
+  emit position, uv, tint, size
+
+  element {
+    let body   = seed / 36u;
+    let rem    = seed % 36u;
+    let face   = rem / 6u;
+    let tri    = (rem % 6u) / 3u;
+    let corner = rem % 3u;
+    let total  = capacity / 36u;
+
+    // Decode unit cube quad-face corner (u, v) in {-1, 1}.
+    var q = corner;
+    if tri == 1u && corner > 0u {
+      q = corner + 1u;
+    }
+    var u = -1.0;
+    var v = -1.0;
+    if q == 1u || q == 2u {
+      u = 1.0;
+    }
+    if q >= 2u {
+      v = 1.0;
+    }
+    let side = float(face % 2u) * 2.0 - 1.0;
+    var cube = vec3(side, u, v);
+    if face / 2u == 1u {
+      cube = vec3(v, side, u);
+    }
+    if face / 2u == 2u {
+      cube = vec3(u, v, side);
+    }
+
+    // Quad-space coordinates in [-1, 1]^2 for 4-sided bevels in L4.
+    uv = vec2(u, v);
+
+    // Beat transient, bar surge, and master energy drive.
+    let beat_hit = pow(1.0 - fract(beats), 3.5);
+    let bar_hit  = exp(-fract(beats * 0.25) * 8.0);
+    let drive    = clamp(beat_hit * 0.55 + surge * 0.45 + bar_hit * 0.25, 0.0, 1.35);
+
+    // Endless closed-form canyon centerline anchored at `s0 = travel`.
+    // Flight proceeds toward -Z so +X is screen-right and +Y is screen-up.
+    let travel = t * speed * 26.0;
+    let cx0    = sin(travel * 0.028) * 14.0 + cos(travel * 0.063) * 4.2;
+    let cy0    = cos(travel * 0.021) * 5.0 + sin(travel * 0.049) * 2.0;
+    let dcx0   = cos(travel * 0.028) * 0.392 - sin(travel * 0.063) * 0.2646;
+    let dcy0   = -sin(travel * 0.021) * 0.105 + cos(travel * 0.049) * 0.098;
+    let ddcx0  = -sin(travel * 0.028) * 0.01098 - cos(travel * 0.063) * 0.01667;
+
+    // Partition capacity (3,840 bodies at default):
+    //   0 .. valk_end        (1/8 = 480)   : Seraphic Valkyrie & 6 Sculpted Wings
+    //   valk_end .. gate_end (7/16 = 1680) : 60 Segmented Railgun Cathedral Arches
+    //   gate_end .. city_end (3/10 = 1152) : Trench Guideway & Skyline Monoliths
+    //   city_end .. total    (528)         : Helical Conduits & Slipstream Darts
+    let valk_end = total / 8u;
+    let gate_end = valk_end + total * 7u / 16u;
+    let city_end = gate_end + total * 3u / 10u;
+
+    var pos = vec3(0.0);
+    var col = vec3(0.5);
+    var hot = 0.2;
+
+    if body < valk_end {
+      // =======================================================================
+      // 1. SERAPHIC VALKYRIE INTERCEPTOR, GYRO-HALO & 6 SCULPTED MECHA-WINGS
+      // =======================================================================
+      let fwd0   = normalize(vec3(dcx0, dcy0, -1.0));
+      let rgt0   = normalize(cross(fwd0, vec3(0.0, 1.0, 0.0)));
+      let up0    = cross(rgt0, fwd0);
+      let bank0  = clamp(ddcx0 * 16.0, -0.48, 0.48);
+
+      // Agile weaving & banking of the Valkyrie inside the canyon corridor.
+      let w_x    = sin(t * 0.85) * 1.45;
+      let w_y    = -0.35 + cos(t * 1.15) * 0.50 + beat_hit * 0.18;
+      let w_vx   = cos(t * 0.85) * 1.23;
+      let v_roll = bank0 * 1.45 + w_vx * 0.28;
+      let v_pit  = sin(t * 1.15) * -0.07 + beat_hit * 0.04;
+
+      let b_rgt  = rgt0 * cos(v_roll) - up0 * sin(v_roll);
+      let b_up   = rgt0 * sin(v_roll) + up0 * cos(v_roll);
+      let v_fwd  = normalize(fwd0 * cos(v_pit) + b_up * sin(v_pit));
+      let v_up   = normalize(cross(b_rgt, v_fwd));
+      let v_rgt  = cross(v_fwd, v_up);
+      let v_hub  = rgt0 * w_x + up0 * w_y;
+
+      let core_split = valk_end / 6u;        // 80 bodies: hull + dorsal crystal core
+      let halo_split = valk_end * 7u / 24u;  // +60 bodies: sleek inclined gyro-halo
+
+      if body < core_split {
+        // --- 1A. Forward-Swept Spearhead Hull & Dorsal Crystal Core ---
+        let hull_n = core_split / 2u;
+        if body < hull_n {
+          // Sculpted armored fuselage keel, forward nose-lance, and twin thrusters.
+          let h_idx = float(body);
+          let h_tot = max(float(hull_n), 1.0);
+          let u_h   = h_idx / h_tot;
+          // Local +z points aft toward the camera; negative z is the nose lance.
+          let z_off = (u_h - 0.58) * 4.4;
+          let arch  = sin(u_h * 3.14159265);
+          let taper = 0.78 - 0.42 * abs(cube.z);
+
+          let s_sgn = 1.0 - 2.0 * float(body % 2u);
+          let split = smoothstep(0.50, 1.0, u_h) * 0.48 * s_sgn;
+          let p_wid = (0.16 + 0.36 * arch) * taper;
+          let p_hgt = (0.12 + 0.22 * arch) * taper;
+          let p_len = 0.34;
+
+          let cant  = s_sgn * (0.35 + 0.25 * u_h);
+          let plate = rot_z(vec3(cube.x * p_wid, cube.y * p_hgt, cube.z * p_len), cant);
+          let l_pos = vec3(split + plate.x, 0.08 * arch + plate.y, z_off + plate.z);
+
+          pos = v_hub + v_rgt * l_pos.x + v_up * l_pos.y - v_fwd * l_pos.z;
+          hot = clamp(0.22 + smoothstep(0.72, 1.0, u_h) * 0.75 + drive * 0.25, 0.0, 1.15);
+          let f_hue = fract(hue + 0.44 - u_h * 0.08);
+          col = hsv_to_rgb(vec3(f_hue, 0.84, 0.82));
+        } else {
+          // Compact octahedral/Fibonacci reactor crystal in the dorsal spine.
+          let c_idx = float(body - hull_n);
+          let c_tot = max(float(core_split - hull_n), 1.0);
+          let phi   = c_idx * 2.3999632;
+          let y_s   = 1.0 - (c_idx + 0.5) / c_tot * 2.0;
+          let r_s   = sqrt(max(1.0 - y_s * y_s, 0.0));
+          let dir   = vec3(cos(phi) * r_s, y_s, sin(phi) * r_s);
+
+          let flare = 0.5 + 0.5 * sin(c_idx * 0.55 + t * 5.0);
+          let len   = 0.18 + flare * 0.16 + drive * 0.16;
+          let thk   = 0.065 * (0.78 - 0.50 * cube.x);
+          let spk   = vec3(cube.x * len, cube.y * thk, cube.z * thk);
+
+          let up_d  = normalize(dir + vec3(0.0, 0.0001, 0.0));
+          let tn_d  = normalize(cross(up_d, vec3(0.0, 1.0, 0.02)) + vec3(0.0001, 0.0, 0.0));
+          let bn_d  = cross(up_d, tn_d);
+          let c_rad = 0.22 + flare * 0.14 + beat_hit * 0.12;
+          let c_loc = rot_y(dir * c_rad + up_d * spk.x + tn_d * spk.y + bn_d * spk.z, t * 2.1);
+
+          pos = v_hub + v_rgt * c_loc.x + v_up * (c_loc.y + 0.20) - v_fwd * (c_loc.z - 0.05);
+          hot = clamp(0.55 + flare * 0.45 + drive * 0.30, 0.0, 1.25);
+          col = hsv_to_rgb(vec3(fract(hue + 0.48 - flare * 0.06), 0.82, 0.95));
+        }
+
+      } else if body < halo_split {
+        // --- 1B. Sleek Inclined Tangential Gyro-Halo Ring ---
+        // Pitched nearly horizontal (~72 deg) with tangential arc segments so
+        // it frames the reactor without blocking the forward canyon sightline.
+        let h_id   = body - core_split;
+        let h_tot  = halo_split - core_split;
+        let ring   = h_id % 2u;
+        let slot   = h_id / 2u;
+        let s_cnt  = max(float(h_tot / 2u), 1.0);
+        let u_ang  = float(slot) / s_cnt;
+        let r_sgn  = 1.0 - 2.0 * float(ring);
+        let ang    = u_ang * 6.2831853 + t * (1.25 - float(ring) * 0.40) * r_sgn;
+
+        let h_rad  = (1.45 + float(ring) * 0.55) * (1.0 + drive * 0.08);
+        let ripple = pow(0.5 + 0.5 * sin(u_ang * 18.84956 - t * 4.2 * r_sgn), 3.0);
+        let b_rad  = 0.075 + 0.05 * ripple;
+        let b_tan  = 0.18 + float(ring) * 0.05;
+        let b_thk  = 0.045;
+
+        let ca     = cos(ang);
+        let sa     = sin(ang);
+        let r_vec  = vec3(ca, 0.0, sa);
+        let t_vec  = vec3(-sa, 0.0, ca);
+        let seg_p  = r_vec * (h_rad + cube.x * b_rad)
+                   + t_vec * (cube.y * b_tan)
+                   + vec3(0.0, cube.z * b_thk, 0.0);
+        let tilted = rot_z(rot_x(seg_p, 0.30 - float(ring) * 0.52), r_sgn * 0.22);
+
+        pos = v_hub + v_rgt * tilted.x + v_up * (tilted.y + 0.22) - v_fwd * (0.20 + tilted.z);
+        hot = clamp(0.28 + ripple * 0.65 + drive * 0.28, 0.0, 1.15);
+        let r_hue = fract(hue + 0.46 + float(ring) * 0.42);
+        col = hsv_to_rgb(vec3(r_hue, 0.85, 0.88));
+
+      } else {
+        // --- 1C. Six Sculpted Armored Mecha-Wings (56 Bold Blades Total / Wing) ---
+        // Wide, well-spaced 3D pinion armor blades so every individual feather
+        // displays dark metallic facets framed by crisp glowing bevels.
+        let w_id   = body - halo_split;
+        let w_tot  = valk_end - halo_split;    // 340 bodies -> ~56 per wing
+        let per_w  = w_tot / 6u;
+        var wing_i = w_id / per_w;
+        if wing_i > 5u {
+          wing_i = 5u;
+        }
+        let f_idx  = w_id % per_w;
+
+        let side_s = 1.0 - 2.0 * float(wing_i % 2u);
+        let tier   = wing_i / 2u;   // 0 = upper grand, 1 = mid swept, 2 = lower ventral
+        let tf     = float(tier);
+
+        // First 12 bodies build the articulated shoulder and leading-edge arm;
+        // next 22 bodies build wide, separated armored pinion blades; remaining
+        // bodies form dorsal covert armor plates at the wing root.
+        let spar_n  = 12u;
+        let blade_n = 22u;
+
+        // Wing envelope sized to sit heroically inside the wide-angle frame.
+        var span_w  = 4.1 * wings;
+        var base_di = 0.58;
+        var sweep_z = 1.55;
+        if tier == 1u {
+          span_w  = 4.8 * wings;
+          base_di = 0.04;
+          sweep_z = 1.95;
+        }
+        if tier == 2u {
+          span_w  = 3.3 * wings;
+          base_di = -0.52;
+          sweep_z = 1.65;
+        }
+
+        var u_sp = 0.0;
+        if f_idx < spar_n {
+          u_sp = (float(f_idx) + 0.5) / float(spar_n);
+        } else if f_idx < spar_n + blade_n {
+          u_sp = (float(f_idx - spar_n) + 0.5) / float(blade_n);
+        } else {
+          u_sp = (float(f_idx - spar_n - blade_n) + 0.5) / max(float(per_w - spar_n - blade_n), 1.0);
+        }
+
+        // Dynamic wing-beat wave propagating from shoulder root to wingtip.
+        let flap_ph = t * 3.4 - u_sp * 2.2 + tf * 0.65;
+        let flap_w  = sin(flap_ph) * (0.16 + pulse * 0.12) + drive * 0.20 * (1.0 - tf * 0.50);
+        let dihed   = base_di + flap_w;
+
+        let arch_y  = sin(u_sp * 3.14159265) * (0.72 - tf * 0.20);
+        let x_spar  = side_s * (0.45 + u_sp * span_w * cos(dihed * 0.50));
+        let y_spar  = 0.18 - tf * 0.22 + u_sp * span_w * sin(dihed) + arch_y;
+        let z_spar  = -0.15 + pow(u_sp, 1.30) * sweep_z - sin(u_sp * 2.2) * 0.35;
+        let spar_p  = vec3(x_spar, y_spar, z_spar);
+
+        var w_loc = spar_p;
+        var f_hot = 0.25;
+        var w_hue = fract(hue + 0.44 - u_sp * 0.09 + tf * 0.03);
+
+        if f_idx < spar_n {
+          // Heavy beveled leading-edge mecha wing-arm segments.
+          let taper = 1.08 - 0.48 * u_sp;
+          let s_len = (span_w / float(spar_n)) * 0.56;
+          let s_thk = 0.12 * taper;
+          let s_dep = 0.20 * taper;
+          let beam0 = vec3(cube.x * s_len * side_s, cube.y * s_thk, cube.z * s_dep);
+          let beam1 = rot_y(rot_z(beam0, side_s * dihed), -side_s * 0.34);
+          w_loc     = spar_p + beam1;
+          f_hot     = clamp(0.20 + drive * 0.32, 0.0, 0.95);
+          w_hue     = fract(hue + 0.02 + tf * 0.03);
+        } else if f_idx < spar_n + blade_n {
+          // 22 wide, sculpted 3D sword-pinion feathers with clear air gaps between blades.
+          let ripple = pow(0.5 + 0.5 * sin(u_sp * 12.0 - t * 4.6 + tf * 1.3), 2.0);
+          let f_len  = (0.55 + 1.05 * sin(u_sp * 2.6 + 0.30)) * (1.0 + drive * 0.24);
+          let tip_k  = cube.z * 0.5 + 0.5;
+          let taper  = 1.0 - 0.58 * tip_k;
+          let f_wid  = 0.115 * taper;
+          let f_thk  = 0.042 * taper;
+
+          let splay  = side_s * (0.22 + u_sp * 0.42 + drive * 0.14);
+          let pitch  = -0.15 * dihed + 0.18 * cos(flap_ph);
+          let raw_f  = vec3(cube.x * f_wid, cube.y * f_thk, (cube.z + 1.0) * 0.5 * f_len + 0.08);
+          w_loc      = spar_p + rot_y(rot_x(raw_f, pitch), splay);
+          f_hot      = clamp(0.18 + tip_k * 0.42 + ripple * 0.35 + drive * 0.32, 0.0, 1.15);
+        } else {
+          // Layered Secondary Covert Armor Plates overlapping the upper wing root.
+          let cov_u  = u_sp * 0.82;
+          let c_len  = (0.34 + 0.38 * sin(cov_u * 3.0)) * (1.0 + beat_hit * 0.15);
+          let taper  = 0.92 - 0.42 * (cube.z * 0.5 + 0.5);
+          let raw_c  = vec3(cube.x * 0.13 * taper, cube.y * 0.055 * taper, (cube.z + 1.0) * 0.5 * c_len);
+          let splay  = side_s * (0.15 + cov_u * 0.30);
+          w_loc      = spar_p + vec3(0.0, 0.09 * side_s * side_s, -0.05) + rot_y(rot_x(raw_c, 0.12), splay);
+          f_hot      = clamp(0.15 + drive * 0.28, 0.0, 0.90);
+          w_hue      = fract(hue + 0.48 - cov_u * 0.06);
+        }
+
+        pos = v_hub + v_rgt * w_loc.x + v_up * w_loc.y - v_fwd * w_loc.z;
+        hot = f_hot;
+        col = hsv_to_rgb(vec3(w_hue, 0.86, 0.78 + f_hot * 0.18));
+      }
+
+    } else if body < gate_end {
+      // =======================================================================
+      // 2. COLOSSAL ELECTROMAGNETIC RAILGUN CATHEDRAL ARCHES (60 STATIONS)
+      // =======================================================================
+      let g_id    = body - valk_end;
+      let per_g   = 28u;                       // 1680 / 28 = 60 stations
+      let k_gate  = g_id / per_g;
+      let slot    = g_id % per_g;
+
+      let step_s  = 2.10;
+      let base_id = int(floor(travel / step_s));
+      let arch_id = base_id + int(k_gate) - 7;
+      let dist_a  = (float(int(k_gate) - 7) - fract(travel / step_s)) * step_s;
+      let s_world = travel + dist_a;
+
+      // Exact curve center, tangent, and banking frame at this canyon station.
+      let cx_s    = sin(s_world * 0.028) * 14.0 + cos(s_world * 0.063) * 4.2 - cx0;
+      let cy_s    = cos(s_world * 0.021) * 5.0 + sin(s_world * 0.049) * 2.0 - cy0;
+      let dcx_s   = cos(s_world * 0.028) * 0.392 - sin(s_world * 0.063) * 0.2646;
+      let dcy_s   = -sin(s_world * 0.021) * 0.105 + cos(s_world * 0.049) * 0.098;
+      let ddcx_s  = -sin(s_world * 0.028) * 0.01098 - cos(s_world * 0.063) * 0.01667;
+
+      let fwd_s   = normalize(vec3(dcx_s, dcy_s, -1.0));
+      let rgt_s   = normalize(cross(fwd_s, vec3(0.0, 1.0, 0.0)));
+      let up_s    = cross(rgt_s, fwd_s);
+      let bank_s  = clamp(ddcx_s * 16.0, -0.48, 0.48);
+      let b_rgt   = rgt_s * cos(bank_s) - up_s * sin(bank_s);
+      let b_up    = rgt_s * sin(bank_s) + up_s * cos(bank_s);
+      let cen_s   = vec3(cx_s, cy_s, -dist_a);
+
+      let arch_u  = uint(arch_id + 1000000);
+      let super_g = (arch_u % 4u) == 0u;
+      var g_scale = 1.0;
+      if super_g {
+        g_scale = 1.22;
+      }
+
+      // Supersonic electromagnetic firing wave racing forward down the canyon.
+      let fire_w  = pow(0.5 + 0.5 * sin(dist_a * 0.20 - beats * 6.2831853), 6.0);
+      let recoil  = fire_w * (0.45 + drive * 0.55);
+
+      if slot < 20u {
+        // --- 2A. Continuous Segmented Gothic-Mecha Cathedral Rib-Jaws ---
+        // 10 interlocking beam segments per side curving from canyon floor up to
+        // overhanging railgun claws, framing an open central skylight overhead.
+        let side_s = 1.0 - 2.0 * float(slot % 2u);
+        let seg    = slot / 2u;                  // 0..9
+        let u_seg  = float(seg) / 9.0;
+        let ang    = -0.48 + u_seg * 1.72;       // -27 deg up to +71 deg
+
+        let r_arch = (10.6 + 1.3 * sin(u_seg * 3.14159265)) * g_scale + recoil * 0.48;
+        let ca     = cos(ang);
+        let sa     = sin(ang);
+        let r_dir  = vec3(side_s * ca, sa, 0.0);
+        let t_dir  = vec3(-side_s * sa, ca, 0.0);
+
+        let taper  = 0.92 - 0.30 * cube.x;
+        var b_rad  = 0.46 * g_scale;
+        if super_g && (seg == 3u || seg == 6u || seg == 9u) {
+          b_rad = 1.30;
+        }
+        // Tangential chord (`1.02 * g_scale`) connects the 10 segments into a
+        // continuous curved rib arch, tapering slightly at the top claw tip.
+        var chord  = 1.02 * g_scale;
+        if seg == 9u {
+          chord = 0.80 * g_scale;
+        }
+        let b_dep  = (0.30 + 0.14 * float(arch_u % 2u)) * taper * g_scale;
+
+        let sweep  = cube.y * 0.12;
+        let loc_p  = r_dir * (r_arch + cube.x * b_rad + sweep)
+                   + t_dir * (cube.y * chord)
+                   + vec3(0.0, 0.0, cube.z * b_dep);
+
+        pos = cen_s + b_rgt * loc_p.x + b_up * loc_p.y + fwd_s * loc_p.z;
+        hot = clamp(0.10 + fire_w * 0.85, 0.0, 1.25);
+        if seg == 9u || super_g {
+          hot = clamp(hot + 0.22 + beat_hit * 0.20, 0.0, 1.30);
+        }
+        let g_hue = fract(hue + u_seg * 0.07 - fire_w * 0.08 + float(arch_u % 3u) * 0.02);
+        col = hsv_to_rgb(vec3(g_hue, 0.85 - fire_w * 0.18, 0.72 + 0.18 * g_scale));
+
+      } else {
+        // --- 2B. Inner Cantilevered Accelerator Coils & Super-Gate Teeth ---
+        let c_slot = slot - 20u;                 // 0..7 (4 left, 4 right)
+        let side_s = 1.0 - 2.0 * float(c_slot % 2u);
+        let tooth  = c_slot / 2u;                // 0..3
+        let u_t    = float(tooth) / 3.0;
+        let ang    = -0.22 + u_t * 1.25;
+
+        let r_coil = (9.35 * g_scale) - recoil * 0.42 + beat_hit * 0.20;
+        let ca     = cos(ang);
+        let sa     = sin(ang);
+        let r_dir  = vec3(side_s * ca, sa, 0.0);
+        let t_dir  = vec3(-side_s * sa, ca, 0.0);
+
+        let taper  = 0.78 - 0.45 * (-cube.x);
+        let c_len  = (0.56 + recoil * 0.35) * g_scale;
+        let c_wid  = 0.22 * taper * g_scale;
+        let c_dep  = 0.24 * taper * g_scale;
+
+        let loc_p  = r_dir * (r_coil + cube.x * c_len)
+                   + t_dir * (cube.y * c_wid)
+                   + vec3(0.0, 0.0, cube.z * c_dep);
+
+        pos = cen_s + b_rgt * loc_p.x + b_up * loc_p.y + fwd_s * loc_p.z;
+        hot = clamp(0.28 + fire_w * 0.95 + drive * 0.25, 0.0, 1.35);
+        let c_hue = fract(hue - 0.06 + fire_w * 0.50);
+        col = hsv_to_rgb(vec3(c_hue, 0.84 - fire_w * 0.20, 0.88));
+      }
+
+    } else if body < city_end {
+      // =======================================================================
+      // 3. ABYSSAL SEISMIC TRENCH DECK & SKYLINE MONOLITH TOWERS (64 STATIONS)
+      // =======================================================================
+      let m_id    = body - gate_end;
+      let per_m   = 18u;
+      let k_st    = m_id / per_m;
+      let slot    = m_id % per_m;
+
+      let step_m  = 1.90;
+      let base_m  = int(floor(travel / step_m));
+      let st_id   = base_m + int(k_st) - 7;
+      let dist_a  = (float(int(k_st) - 7) - fract(travel / step_m)) * step_m;
+      let s_world = travel + dist_a;
+
+      let cx_s    = sin(s_world * 0.028) * 14.0 + cos(s_world * 0.063) * 4.2 - cx0;
+      let cy_s    = cos(s_world * 0.021) * 5.0 + sin(s_world * 0.049) * 2.0 - cy0;
+      let dcx_s   = cos(s_world * 0.028) * 0.392 - sin(s_world * 0.063) * 0.2646;
+      let dcy_s   = -sin(s_world * 0.021) * 0.105 + cos(s_world * 0.049) * 0.098;
+      let ddcx_s  = -sin(s_world * 0.028) * 0.01098 - cos(s_world * 0.063) * 0.01667;
+
+      let fwd_s   = normalize(vec3(dcx_s, dcy_s, -1.0));
+      let rgt_s   = normalize(cross(fwd_s, vec3(0.0, 1.0, 0.0)));
+      let up_s    = cross(rgt_s, fwd_s);
+      let bank_s  = clamp(ddcx_s * 16.0, -0.48, 0.48);
+      let b_rgt   = rgt_s * cos(bank_s) - up_s * sin(bank_s);
+      let b_up    = rgt_s * sin(bank_s) + up_s * cos(bank_s);
+      let cen_s   = vec3(cx_s, cy_s, -dist_a);
+
+      if slot < 6u {
+        // --- 3A. Twin Mag-Lev Guideway Rails, Trench Skirts & Chasm Girders ---
+        let side_s = 1.0 - 2.0 * float(slot % 2u);
+        let kind_i = slot / 2u;
+
+        let rail_w = pow(0.5 + 0.5 * sin(dist_a * 0.28 + beats * 6.2831853), 5.0);
+        var loc_p  = vec3(0.0);
+
+        if kind_i == 0u {
+          let slab = rot_z(vec3(cube.x * 1.32, cube.y * 0.16, cube.z * 0.84), side_s * -0.14);
+          loc_p    = vec3(side_s * 3.05 + slab.x, -5.15 + slab.y, slab.z);
+          hot      = clamp(0.18 + rail_w * 0.85 + drive * 0.22, 0.0, 1.25);
+          col      = hsv_to_rgb(vec3(fract(hue + 0.03 + rail_w * 0.42), 0.85, 0.78));
+        } else if kind_i == 1u {
+          let skirt = rot_z(vec3(cube.x * 1.95, cube.y * 0.18, cube.z * 0.82), side_s * 0.56);
+          loc_p     = vec3(side_s * 6.75 + skirt.x, -4.15 + skirt.y, skirt.z);
+          hot       = clamp(0.12 + rail_w * 0.48 + beat_hit * 0.18, 0.0, 1.05);
+          col       = hsv_to_rgb(vec3(fract(hue - 0.03), 0.84, 0.66));
+        } else {
+          let girder = vec3(cube.x * 2.45, cube.y * 0.22, cube.z * 0.34);
+          loc_p      = vec3(girder.x, -7.05 + girder.y, girder.z);
+          hot        = clamp(0.40 + rail_w * 0.78 + quake * 0.30, 0.0, 1.35);
+          col        = hsv_to_rgb(vec3(fract(hue + 0.44 - rail_w * 0.06), 0.88, 0.90));
+        }
+
+        pos = cen_s + b_rgt * loc_p.x + b_up * loc_p.y + fwd_s * loc_p.z;
+
+      } else {
+        // --- 3B. Staggered Neo-Citadel Skyline Monolith Towers (12 per station) ---
+        let t_slot = slot - 6u;
+        let side_s = 1.0 - 2.0 * float(t_slot % 2u);
+        let tier_x = t_slot / 2u;
+        let fx     = float(tier_x);
+
+        let h_key  = uint(st_id * 41 + int(t_slot) * 17 + 2000000);
+        let rnd    = hash3(h_key);
+
+        let x_lat  = side_s * (12.8 + fx * 3.9 + (rnd.x - 0.5) * 1.6);
+        let z_jit  = (rnd.y - 0.5) * 0.9;
+
+        let s_wave = sin(dist_a * 0.16 - t * 3.2 + fx * 0.75);
+        let crest  = pow(0.5 + 0.5 * s_wave, 3.0);
+        let lift   = crest * (1.8 + quake * 2.4) + beat_hit * 0.65 * exp(-fx * 0.22);
+
+        let crown  = 1.0 - 0.24 * (cube.y * 0.5 + 0.5);
+        let tw_w   = (0.60 + fx * 0.14 + rnd.x * 0.35) * crown;
+        let tw_d   = (0.64 + fx * 0.12 + rnd.y * 0.30) * crown;
+        let half_h = 4.0 + rnd.z * 6.0 + fx * 1.20 + lift * 0.95;
+
+        let lean   = side_s * -0.06 * exp(-fx * 0.25);
+        let pil    = rot_z(vec3(cube.x * tw_w, (cube.y + 1.0) * half_h, cube.z * tw_d), lean);
+        let base_y = -13.8 - fx * 0.6;
+        let loc_p  = vec3(x_lat + pil.x, base_y + pil.y, z_jit + pil.z);
+
+        pos = cen_s + b_rgt * loc_p.x + b_up * loc_p.y + fwd_s * loc_p.z;
+
+        let top_glow = smoothstep(0.35, 1.0, cube.y);
+        hot = clamp(0.08 + crest * 0.50 + top_glow * (0.34 + crest * 0.42), 0.0, 1.25);
+        let t_hue = fract(hue - 0.05 + fx * 0.022 + rnd.z * 0.06 + top_glow * crest * 0.42);
+        col = hsv_to_rgb(vec3(t_hue, 0.84 - top_glow * crest * 0.18, 0.66 + top_glow * 0.24));
+      }
+
+    } else {
+      // =======================================================================
+      // 4. HELICAL PLASMA-RAIL CONDUITS & SLIPSTREAM ESCORT SHARDS
+      // =======================================================================
+      let s_idx  = body - city_end;
+      let s_tot  = total - city_end;
+      let rail_n = s_tot * 2u / 3u;
+
+      if s_idx < rail_n {
+        // --- 4A. Twin Counter-Spiraling Helical Plasma Conduits ---
+        let strand = s_idx % 2u;
+        let seg    = s_idx / 2u;
+        let seg_c  = max(float(rail_n / 2u), 1.0);
+        let u_seg  = float(seg) / seg_c;
+
+        let span_z = 114.0;
+        let dist_a = fract(u_seg - fract(travel * 0.012)) * span_z - 14.0;
+        let s_w    = travel + dist_a;
+
+        let cx_s   = sin(s_w * 0.028) * 14.0 + cos(s_w * 0.063) * 4.2 - cx0;
+        let cy_s   = cos(s_w * 0.021) * 5.0 + sin(s_w * 0.049) * 2.0 - cy0;
+        let dcx_s  = cos(s_w * 0.028) * 0.392 - sin(s_w * 0.063) * 0.2646;
+        let dcy_s  = -sin(s_w * 0.021) * 0.105 + cos(s_w * 0.049) * 0.098;
+        let fwd_s  = normalize(vec3(dcx_s, dcy_s, -1.0));
+        let rgt_s  = normalize(cross(fwd_s, vec3(0.0, 1.0, 0.0)));
+        let up_s   = cross(rgt_s, fwd_s);
+
+        let dir_s  = 1.0 - 2.0 * float(strand);
+        let theta  = s_w * 0.13 * dir_s + float(strand) * 3.14159265;
+        let r_hel  = 8.15 + 0.35 * sin(s_w * 0.25 - t * 4.0);
+
+        let rad_v  = rgt_s * cos(theta) + up_s * sin(theta);
+        let tan_v  = normalize(-rgt_s * sin(theta) * dir_s + up_s * cos(theta) * dir_s + fwd_s * 1.4);
+        let bin_v  = cross(tan_v, rad_v);
+
+        let packet = pow(0.5 + 0.5 * sin(dist_a * 0.26 - t * 9.0 + float(strand) * 1.57), 6.0);
+        let taper  = 1.0 - 0.65 * abs(cube.z);
+        let ch_w   = (0.13 + packet * 0.14) * taper;
+        let ch_h   = 0.075 * taper;
+        let ch_l   = 0.46 + packet * 0.32;
+
+        let cen_h  = vec3(cx_s, cy_s, -dist_a) + rad_v * r_hel;
+        pos = cen_h + bin_v * (cube.x * ch_w) + rad_v * (cube.y * ch_h) + tan_v * (cube.z * ch_l);
+
+        hot = clamp(0.32 + packet * 0.90 + pulse * 0.25, 0.0, 1.35);
+        let p_hue = fract(hue + float(strand) * 0.44 + packet * 0.08);
+        col = hsv_to_rgb(vec3(p_hue, 0.82 - packet * 0.18, 0.95));
+
+      } else {
+        // --- 4B. Supersonic Peripheral Slipstream Escort Darts ---
+        let d_idx  = s_idx - rail_n;
+        let rnd    = hash3(d_idx * 19u + 7u);
+
+        let u_z    = fract(rnd.z + t * speed * (0.95 + rnd.x * 0.75));
+        let dist_a = 28.0 - u_z * 44.0;
+        let s_w    = travel + dist_a;
+
+        let cx_s   = sin(s_w * 0.028) * 14.0 + cos(s_w * 0.063) * 4.2 - cx0;
+        let cy_s   = cos(s_w * 0.021) * 5.0 + sin(s_w * 0.049) * 2.0 - cy0;
+        let dcx_s  = cos(s_w * 0.028) * 0.392 - sin(s_w * 0.063) * 0.2646;
+        let dcy_s  = -sin(s_w * 0.021) * 0.105 + cos(s_w * 0.049) * 0.098;
+        let fwd_s  = normalize(vec3(dcx_s, dcy_s, -1.0));
+        let rgt_s  = normalize(cross(fwd_s, vec3(0.0, 1.0, 0.0)));
+        let up_s   = cross(rgt_s, fwd_s);
+
+        let ang    = rnd.x * 6.2831853 + sin(t * 0.8 + rnd.y * 6.0) * 0.35;
+        let rad    = 4.6 + rnd.y * 3.4;
+
+        let taper  = 0.82 - 0.68 * cube.z;
+        let s_wid  = 0.080 * taper;
+        let s_thk  = 0.038 * taper;
+        let s_len  = 0.52 + drive * 0.40 + rnd.x * 0.40;
+        let spin_d = rot_z(vec3(cube.x * s_wid, cube.y * s_thk, cube.z * s_len), t * 3.0 + rnd.z * 6.28);
+
+        let cen_d  = vec3(cx_s, cy_s, -dist_a) + (rgt_s * cos(ang) + up_s * sin(ang)) * rad;
+        pos = cen_d + rgt_s * spin_d.x + up_s * spin_d.y + fwd_s * spin_d.z;
+
+        let flash  = step(0.68, fract(rnd.y * 7.3 + beats * 0.5));
+        hot = clamp(0.38 + flash * 0.65 + drive * 0.25, 0.0, 1.25);
+        let d_hue = fract(hue + 0.46 * flash + rnd.x * 0.08);
+        col = hsv_to_rgb(vec3(d_hue, 0.82 - flash * 0.18, 0.92));
+      }
+    }
+
+    position = pos;
+    tint     = col;
+    size     = hot;
+  }
+}
