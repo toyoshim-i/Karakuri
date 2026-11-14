@@ -1,0 +1,6 @@
+{"t":"set","id":"origami_bloom","v":1}
+{"t":"part","layer":"L1","path":"origami_bloom.kir"}
+{"t":"part","layer":"L4","path":"origami_glaze.kir"}
+{"t":"bind","layer":"L1","key":"bloom","signal":"onset","curve":"pow2","range":[0.25,1.65]}
+{"t":"bind","layer":"L1","key":"pulse","signal":"energy","curve":"smooth","range":[0.35,1.55]}
+{"t":"bind","layer":"L1","key":"chime","signal":"bass","curve":"smooth","range":[0.30,1.60]}

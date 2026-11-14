@@ -1,0 +1,98 @@
+// Satin pearlescent ceramic and neon-bevel renderer for `origami_bloom`.
+//
+// Uses `blend opaque` for single-target hardware depth rasterization with zero
+// OIT pass overhead and zero fullscreen `L5` post-effects, keeping multi-deck
+// GPU cost minimal while leaving empty background pixels at `(0, 0, 0, 0)` so
+// `add`, `over`, `max`, and wipes compose cleanly across slots.
+//
+// Antialiases four-sided outer bevels, soft inner-face neon falloff, and
+// recessed jewel inlays from quad-space `uv` via `fwidth(uv)` without diagonal
+// triangle splits.
+//
+//     cargo run -p karakuri -- examples/origami_bloom.kir examples/origami_glaze.kir
+//     cargo run -p karakuri-cli -- --take-in examples/origami_bloom.kset
+//     cargo run -p karakuri-cli -- --load-set origami_bloom
+
+proc origami_glaze {
+  kind  L4
+  blend opaque
+
+  consumes position, uv, tint, size
+
+  // Luminous intensity of outer quad bevels and recessed inlays.
+  param neon     : float [0.0, 6.0] = 1.68
+
+  // Crisp jewel-tinted specular glint intensity on angled facets.
+  param sheen    : float [0.0, 5.0] = 0.95
+
+  // Master linear exposure multiplier.
+  param exposure : float [0.2, 4.0] = 1.02
+
+  vertex {
+    clip       = camera * vec4(position, 1.0);
+    point_rate = 1.0;
+  }
+
+  fragment {
+    // Recover world-space camera position from the view-projection matrix.
+    let c0 = camera * vec4(1.0, 0.0, 0.0, 0.0);
+    let c1 = camera * vec4(0.0, 1.0, 0.0, 0.0);
+    let c2 = camera * vec4(0.0, 0.0, 1.0, 0.0);
+    let c3 = camera * vec4(0.0, 0.0, 0.0, 1.0);
+    let r0 = vec3(c0.x, c1.x, c2.x);
+    let r1 = vec3(c0.y, c1.y, c2.y);
+    let r3 = vec3(c0.w, c1.w, c2.w);
+    let k13 = cross(r1, r3);
+    let eye_at = -(c3.x * k13 + c3.y * cross(r3, r0) + c3.w * cross(r0, r1)) / dot(r0, k13);
+
+    // Camera view vector and camera-facing flat facet normal.
+    let v = normalize(eye_at - position);
+    var n = flat_normal(position);
+    if dot(n, v) < 0.0 {
+      n = -n;
+    }
+
+    // Derivative-antialiased 4-sided bevel, soft face-interior glow, and inlay.
+    let auv     = abs(uv);
+    let fw      = max(fwidth(uv), vec2(0.0005));
+    let px_edge = (vec2(1.0) - auv) / fw;
+    let d_outer = min(px_edge.x, px_edge.y);
+    let bevel   = 1.0 - smoothstep(0.38, 1.38, d_outer);
+    let velvet  = exp(-max(d_outer, 0.0) * 0.28) * 0.24;
+
+    let box_d   = max(auv.x, auv.y);
+    let d_in    = abs(box_d - 0.54) / max(fw.x, fw.y);
+    let inlay   = (1.0 - smoothstep(0.38, 1.35, d_in)) * smoothstep(0.34, 0.95, size);
+
+    // Dual lighting: warm central starburst core + overhead studio rim key.
+    let to_core  = vec3(0.0, 0.85, 0.0) - position;
+    let d_core   = length(to_core);
+    let l_core   = to_core / max(d_core, 0.0001);
+    let core_att = 1.0 / (1.0 + d_core * d_core * 0.16);
+
+    let l_key    = vec3(0.3586, 0.8367, 0.4140);
+    let diff_c   = max(dot(n, l_core), 0.0) * core_att;
+    let diff_k   = max(dot(n, l_key), 0.0);
+
+    let h_core   = normalize(l_core + v);
+    let h_key    = normalize(l_key + v);
+    let spec_c   = pow(max(dot(n, h_core), 0.0), 84.0) * sheen * core_att * 1.25;
+    let spec_k   = pow(max(dot(n, h_key), 0.0), 96.0) * sheen * 0.70;
+
+    let nv1      = 1.0 - max(dot(n, v), 0.0);
+    let fresnel  = nv1 * nv1 * nv1;
+
+    // Deep obsidian-indigo ceramic interior keeps strong contrast across folded facets.
+    let ceramic  = vec3(0.009, 0.013, 0.032)
+                 + tint * (0.065 + 0.38 * diff_c + 0.22 * diff_k + 0.30 * fresnel);
+    let spec_col = mix(tint, vec3(1.0, 0.94, 0.86), vec3(0.45));
+    let spec_rgb = spec_col * (spec_c + spec_k);
+
+    // Crisp laser-cut neon bevels modulated by per-element `size` (heat).
+    let heat     = clamp(size, 0.0, 1.35);
+    let edge_col = tint * (bevel + velvet + inlay * 0.58) * neon * (0.44 + heat * 0.72)
+                 + vec3(bevel * (0.10 + heat * heat * 0.24));
+
+    color = vec4((ceramic + spec_rgb + edge_col) * exposure, 1.0);
+  }
+}

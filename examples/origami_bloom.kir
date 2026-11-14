@@ -1,0 +1,376 @@
+// Origami Bloom: ultra-lightweight kinetic 3D origami lotus and astrolabe.
+//
+// Engineered for minimal multi-deck GPU cost while maintaining bold 3D
+// silhouette legibility from small console preview cells up to 4K outputs.
+// Closed-form (`element` only, no `spawn` or `kill`) so startup needs zero
+// priming and beat-sync scrubbing is exact under the built-in orbit camera.
+//
+// Partitions 240 solid six-sided 3D polyhedra (2,880 triangles, 8,640 vertices
+// at default capacity) into four synchronized kinetic mechanisms:
+//   1. Starburst Jewel Core & Crown Spire (36 bodies): pulsing octahedral
+//      crystal core and levitating upper crown ring.
+//   2. Three-Tier V-Folded Origami Lotus (84 bodies): 42 paired V-creased
+//      origami spear petals across three concentric tiers that snap open on
+//      beat transients and undulate with a spiral wave.
+//   3. Twin Precessing Astrolabe Ribbons (80 bodies): counter-rotating
+//      inclined gyroscopic tracks with compass needles and beat chasers.
+//   4. Harmonic Chime Halo & Star Spindles (40 bodies): circular marimba
+//      equalizer prisms below the chalice and outer diamond star-spindles.
+//
+// Reads per-slot `seed_salt` through `hash3` (scaled by `variety`) so four
+// decks loaded with the same pair automatically exhibit complementary palettes
+// and spin phases ready for crossfades, `over` composites, and wipes.
+//
+//     cargo run -p karakuri -- examples/origami_bloom.kir examples/origami_glaze.kir
+//     cargo run -p karakuri-cli -- --take-in examples/origami_bloom.kset
+//     cargo run -p karakuri-cli -- --load-set origami_bloom
+
+proc origami_bloom {
+  kind     L1
+  topology triangles
+  capacity [864, 69120] = 8640    // 240 solid 3D polyhedra * 36 vertices
+
+  // Overall sculpture scale within the built-in orbit camera frustum.
+  param scale   : float [0.4, 1.8] = 1.08
+
+  // Beat-transient petal bloom and starburst core snap; bind to onset.
+  param bloom   : float [0.0, 2.0] = 0.75
+
+  // Spiral undulation and astrolabe chaser drive; bind to energy.
+  param pulse   : float [0.0, 2.0] = 0.80
+
+  // Lower harmonic chime-ring vertical bounce; bind to bass.
+  param chime   : float [0.0, 2.0] = 0.80
+
+  // Rotation rate multiplier.
+  param spin    : float [0.0, 2.5] = 1.0
+
+  // Base palette hue [0, 1].
+  param hue     : float [0.0, 1.0] = 0.55
+
+  // Per-deck palette and phase variation derived from slot seed_salt.
+  param variety : float [0.0, 1.0] = 1.0
+
+  emit position, uv, tint, size
+
+  element {
+    let body   = seed / 36u;
+    let rem    = seed % 36u;
+    let face   = rem / 6u;
+    let tri    = (rem % 6u) / 3u;
+    let corner = rem % 3u;
+    let total  = capacity / 36u;
+
+    // Decode unit cube quad-face corner (u, v) in {-1, 1}.
+    var q = corner;
+    if tri == 1u && corner > 0u {
+      q = corner + 1u;
+    }
+    var u = -1.0;
+    var v = -1.0;
+    if q == 1u || q == 2u {
+      u = 1.0;
+    }
+    if q >= 2u {
+      v = 1.0;
+    }
+    let side = float(face % 2u) * 2.0 - 1.0;
+    var cube = vec3(side, u, v);
+    if face / 2u == 1u {
+      cube = vec3(v, side, u);
+    }
+    if face / 2u == 2u {
+      cube = vec3(u, v, side);
+    }
+
+    // Quad-face coordinates in [-1, 1]^2 for diagonal-free bevels in L4.
+    uv = vec2(u, v);
+
+    // Per-slot signature from `seed_salt` so Decks A-D carry distinct palettes
+    // while Deck A (`SEED_SALT`) stays deterministic across CLI and GUI runs.
+    let slot_sig = hash3(1u);
+    let base_hue = fract(hue + (slot_sig.x - 0.34) * 0.62 * variety);
+    var dir_s    = 1.0;
+    if slot_sig.y > 0.55 && variety > 0.5 {
+      dir_s = -1.0;
+    }
+    let ph_off   = slot_sig.z * 6.2831853 * variety;
+
+    // Monotone beat grid and snappy transient envelope.
+    let bt       = max(beats, 0.0);
+    let beat_f   = fract(bt);
+    let inv_b    = 1.0 - beat_f;
+    let beat_hit = inv_b * inv_b * inv_b;
+    let inv_bar  = 1.0 - fract(bt * 0.25);
+    let snap     = clamp(beat_hit * (0.45 + bloom * 0.55) + inv_bar * inv_bar * 0.30, 0.0, 1.35);
+
+    // Partition `total` (240 bodies at default 8,640 vertices):
+    //   0 .. core_end         (3/20 = 36) : Starburst Jewel Core & Crown Halo
+    //   core_end .. lotus_end (7/20 = 84) : 42 V-Folded 3D Origami Petals (3 tiers)
+    //   lotus_end .. ring_end (1/3  = 80) : Twin Precessing Astrolabe Ribbons
+    //   ring_end .. total     (40)        : Chime Halo & Diamond Star Spindles
+    let core_end  = total * 3u / 20u;
+    let lotus_end = core_end + total * 7u / 20u;
+    let ring_end  = lotus_end + total / 3u;
+
+    // Positive vertical framing balances the 14-degree downward orbit camera.
+    let y_center = 0.52;
+
+    var pos   = vec3(0.0);
+    var h_out = base_hue;
+    var s_out = 0.82;
+    var v_out = 0.90;
+    var hot   = 0.25;
+
+    if body < core_end {
+      // =======================================================================
+      // 1. PULSING STARBURST JEWEL CORE & LEVITATING CROWN SPIRE
+      // =======================================================================
+      let spike_n = core_end * 4u / 9u;   // 16 core spikes + 20 crown spire gems
+      if body < spike_n {
+        let idx   = float(body);
+        let cnt   = max(float(spike_n), 1.0);
+        let phi   = idx * 2.3999632;
+        let y_s   = 1.0 - (idx + 0.5) / cnt * 2.0;
+        let r_s   = sqrt(max(1.0 - y_s * y_s, 0.0));
+        let dir   = vec3(cos(phi) * r_s, y_s, sin(phi) * r_s);
+
+        let tip   = cube.x * 0.5 + 0.5;
+        let prof  = 0.92 - tip * 0.72;
+        let s_len = 0.44 + snap * 0.26 + 0.09 * sin(idx * 1.7 + t * 3.4);
+        let s_wid = 0.14 * prof;
+
+        let up_d  = normalize(dir + vec3(0.0, 0.0001, 0.0));
+        let tn_d  = normalize(cross(up_d, vec3(0.0, 1.0, 0.03)) + vec3(0.0001, 0.0, 0.0));
+        let bn_d  = cross(up_d, tn_d);
+        let raw_p = dir * (0.22 + snap * 0.14) + up_d * (cube.x * s_len)
+                  + tn_d * (cube.y * s_wid) + bn_d * (cube.z * s_wid);
+        let spun  = rot_y(rot_x(raw_p, t * 0.60 * spin), -t * 0.90 * spin * dir_s);
+
+        pos   = vec3(spun.x, spun.y + 0.36 + y_center, spun.z) * scale;
+        hot   = clamp(0.60 + tip * 0.35 + snap * 0.40, 0.0, 1.35);
+        h_out = fract(base_hue + 0.46 - tip * 0.08);
+        s_out = 0.74;
+        v_out = 1.0;
+      } else {
+        // Upper levitating crown spire ring framing the top of the sculpture.
+        let c_idx = body - spike_n;
+        let c_cnt = max(float(core_end - spike_n), 1.0);
+        let u_c   = float(c_idx) / c_cnt;
+        let ang   = u_c * 6.2831853 + t * 0.45 * spin * dir_s + ph_off * 0.25;
+
+        let wave  = 0.5 + 0.5 * sin(u_c * 25.13274 - bt * 3.14159265);
+        let rad   = 1.12 + wave * 0.14 + snap * 0.10;
+        let taper = 0.95 - 0.65 * (cube.y * 0.5 + 0.5);
+        let gem   = rot_z(vec3(cube.x * 0.075 * taper, cube.y * (0.28 + wave * 0.14), cube.z * 0.11 * taper), -0.24);
+
+        let ca    = cos(ang);
+        let sa    = sin(ang);
+        let r_dir = vec3(ca, 0.0, sa);
+        let t_dir = vec3(-sa, 0.0, ca);
+        let loc   = r_dir * (rad + gem.x)
+                  + vec3(0.0, 1.18 + wave * 0.16 + gem.y + y_center, 0.0)
+                  + t_dir * gem.z;
+
+        pos   = loc * scale;
+        hot   = clamp(0.36 + wave * 0.50 + snap * 0.30, 0.0, 1.25);
+        h_out = fract(base_hue + 0.42 + wave * 0.07);
+        s_out = 0.80;
+        v_out = 0.96;
+      }
+
+    } else if body < lotus_end {
+      // =======================================================================
+      // 2. THREE-TIER V-FOLDED 3D ORIGAMI LOTUS (42 PAIRED SPEAR PETALS)
+      // =======================================================================
+      // Every two consecutive bodies form the left and right folded facets of
+      // one V-creased origami petal, tapering sharply at the outer spear tip.
+      let l_body   = body - core_end;
+      let wing_s   = 1.0 - 2.0 * float(l_body % 2u);   // +1 / -1 folded half
+      let petal_id = l_body / 2u;
+      let petals   = (lotus_end - core_end) / 2u;         // 42 petals -> 12 + 14 + 16
+
+      let t0_n = petals * 2u / 7u;      // 12 inner upper petals
+      let t1_n = petals / 3u;           // 14 middle chalice petals
+
+      var tier  = 0u;
+      var p_idx = petal_id;
+      var p_cnt = max(float(t0_n), 1.0);
+      if petal_id >= t0_n && petal_id < t0_n + t1_n {
+        tier  = 1u;
+        p_idx = petal_id - t0_n;
+        p_cnt = max(float(t1_n), 1.0);
+      }
+      if petal_id >= t0_n + t1_n {
+        tier  = 2u;
+        p_idx = petal_id - t0_n - t1_n;
+        p_cnt = max(float(petals - t0_n - t1_n), 1.0);
+      }
+
+      let tf    = float(tier);
+      let u_az  = float(p_idx) / p_cnt;
+      let t_sgn = 1.0 - 2.0 * float(tier % 2u);
+      let azim  = (u_az + tf * 0.036) * 6.2831853
+                + t * (0.24 - tf * 0.06) * spin * dir_s * t_sgn;
+
+      // Spiral harmonic ripple + staggered beat-transient bloom per tier.
+      let swave    = 0.5 + 0.5 * sin(u_az * 18.84956 * t_sgn - bt * 3.14159265 + tf * 1.1);
+      let d_bt     = 1.0 - fract(bt - tf * 0.14);
+      let tier_hit = d_bt * d_bt * (0.38 + bloom * 0.52);
+
+      // Cupped upward lotus profile so all three tiers open like a chalice.
+      let rest_pitch = 0.88 - tf * 0.36;
+      let open_pitch = rest_pitch - tier_hit * 0.30 - swave * pulse * 0.12;
+
+      // Spear-tapered V-fold wing: wide at the base (`u_len = 0`), sharp tip (`u_len = 1`).
+      let u_len = cube.x * 0.5 + 0.5;
+      let taper = 1.0 - 0.78 * u_len;
+      let p_len = (0.58 + tf * 0.16) * (1.0 + swave * 0.10 + tier_hit * 0.10);
+      let w_half = (0.145 + tf * 0.038) * taper;
+      let p_thk  = 0.036 * (1.0 - 0.45 * u_len);
+
+      // Offset `(cube.z + 1.0)` from the central spine and fold `±0.48 rad` around X
+      // so the two halves meet along a sharp 3D origami ridge (`/\`).
+      let local_w = vec3((cube.x + 1.0) * p_len, cube.y * p_thk, (cube.z + 1.0) * w_half * wing_s);
+      let creased = rot_x(local_w, wing_s * 0.48);
+      let pitched = rot_z(creased, open_pitch);
+
+      let r_root = 0.68 + tf * 0.54;
+      let y_root = 0.18 - tf * 0.24 + y_center;
+      let ca     = cos(azim);
+      let sa     = sin(azim);
+      let r_vec  = vec3(ca, 0.0, sa);
+      let t_vec  = vec3(-sa, 0.0, ca);
+
+      let loc = r_vec * (r_root + pitched.x)
+              + vec3(0.0, y_root + pitched.y, 0.0)
+              + t_vec * pitched.z;
+
+      pos   = loc * scale;
+      hot   = clamp(0.22 + u_len * 0.45 + swave * 0.28 + tier_hit * 0.42, 0.0, 1.30);
+      h_out = fract(base_hue + 0.43 - tf * 0.20 + u_len * 0.06);
+      s_out = 0.84 - u_len * 0.10;
+      v_out = 0.88 + u_len * 0.12;
+
+    } else if body < ring_end {
+      // =======================================================================
+      // 3. TWIN PRECESSING GYRO-ASTROLABE RIBBONS
+      // =======================================================================
+      let r_id  = body - lotus_end;
+      let r_tot = ring_end - lotus_end;          // 80 -> 2 rings of 40 arc segments
+      let ring  = r_id % 2u;
+      let seg   = r_id / 2u;
+      let s_cnt = max(float(r_tot / 2u), 1.0);
+      let u_seg = float(seg) / s_cnt;
+      let r_sgn = (1.0 - 2.0 * float(ring)) * dir_s;
+
+      let ang   = u_seg * 6.2831853 + t * (0.32 + float(ring) * 0.08) * spin * r_sgn + ph_off;
+      let r_ast = 3.18 + float(ring) * 0.48;
+
+      // Twin neon beat chasers racing around each astrolabe ribbon.
+      let chase_p = fract(u_seg * 2.0 - bt * 0.5 * r_sgn);
+      let chaser  = exp(-chase_p * 8.0);
+      let needle  = (seg % 10u) == 0u;
+
+      var b_rad = 0.095 + chaser * 0.075 * pulse;
+      var b_thk = 0.048;
+      var chord = (3.14159265 * r_ast / s_cnt) * 0.96;
+      var r_off = r_ast;
+      if needle {
+        // Outward-pointing arrowhead fin seamlessly bridging the ring chord.
+        let out_u = cube.x * 0.5 + 0.5;
+        let a_tap = 1.0 - 0.76 * out_u;
+        b_rad = 0.24 + snap * 0.12;
+        b_thk = 0.085 * (1.0 - 0.45 * out_u);
+        chord = chord * a_tap;
+        r_off = r_ast + 0.14;
+      }
+
+      let ca    = cos(ang);
+      let sa    = sin(ang);
+      let r_vec = vec3(ca, 0.0, sa);
+      let t_vec = vec3(-sa, 0.0, ca);
+      let seg_p = r_vec * (r_off + cube.x * b_rad)
+                + t_vec * (cube.y * chord)
+                + vec3(0.0, cube.z * b_thk, 0.0);
+
+      let tilt_x = (0.46 - float(ring) * 0.94) + 0.10 * sin(t * 0.35 + float(ring) * 2.0);
+      let tilt_z = (0.22 - float(ring) * 0.46) + 0.10 * cos(t * 0.29 + float(ring));
+      let tilted = rot_z(rot_x(seg_p, tilt_x), tilt_z);
+
+      pos = vec3(tilted.x, tilted.y + 0.05 + y_center, tilted.z) * scale;
+      hot = clamp(0.22 + chaser * (0.58 + pulse * 0.35), 0.0, 1.30);
+      if needle {
+        hot = clamp(hot + 0.34 + snap * 0.25, 0.0, 1.35);
+      }
+      h_out = fract(base_hue + float(ring) * 0.44 + chaser * 0.07);
+      s_out = 0.82 - chaser * 0.16;
+      v_out = 0.94;
+
+    } else {
+      // =======================================================================
+      // 4. HARMONIC CHIME PEDESTAL & CELESTIAL DIAMOND SPINDLES
+      // =======================================================================
+      let s_id    = body - ring_end;
+      let s_tot   = total - ring_end;            // 40 -> 24 chime keys + 16 star spindles
+      let chime_n = s_tot * 3u / 5u;
+
+      if s_id < chime_n {
+        let u_k    = float(s_id) / max(float(chime_n), 1.0);
+        let ang    = u_k * 6.2831853 - t * 0.22 * spin * dir_s;
+        let s_raw  = 0.5 + 0.5 * sin(u_k * 37.69911 + bt * 3.14159265);
+        let eq_w   = s_raw * s_raw;
+        let bounce = eq_w * (0.20 + chime * 0.28) + beat_hit * 0.10;
+
+        let taper = 1.0 - 0.36 * (cube.y * 0.5 + 0.5);
+        let k_hgt = 0.22 + bounce * 0.52;
+        let k_rad = 0.115 * taper;
+        let k_tan = 0.125 * taper;
+
+        let ca    = cos(ang);
+        let sa    = sin(ang);
+        let r_vec = vec3(ca, 0.0, sa);
+        let t_vec = vec3(-sa, 0.0, ca);
+        let loc   = r_vec * (2.05 + cube.x * k_rad)
+                  + vec3(0.0, -1.08 - bounce * 0.14 + cube.y * k_hgt + y_center, 0.0)
+                  + t_vec * (cube.z * k_tan);
+
+        pos   = loc * scale;
+        hot   = clamp(0.18 + eq_w * 0.65 + (cube.y * 0.5 + 0.5) * 0.24, 0.0, 1.25);
+        h_out = fract(base_hue - 0.06 + eq_w * 0.48);
+        s_out = 0.84 - eq_w * 0.12;
+        v_out = 0.88 + eq_w * 0.12;
+      } else {
+        // Paired upper/lower pyramids forming 8 true 3D octahedral star-diamonds.
+        let raw_o = s_id - chime_n;
+        let half  = 1.0 - 2.0 * float(raw_o % 2u);       // +1 upper pyramid, -1 lower
+        let d_idx = raw_o / 2u;
+        let d_cnt = max(float((s_tot - chime_n) / 2u), 1.0);
+        let u_o   = float(d_idx) / d_cnt;
+        let rnd   = hash3(d_idx * 23u + 11u);
+
+        let ang   = u_o * 6.2831853 + t * (0.18 + rnd.x * 0.12) * spin * dir_s + ph_off * 0.5;
+        let rad   = 3.72 + rnd.z * 0.55;
+        let bob   = (rnd.y - 0.5) * 2.3 + 0.28 * sin(t * 1.5 + u_o * 12.56637);
+
+        // `u_tip = 0` at shared equatorial base, `u_tip = 1` at sharp apex.
+        let u_tip = cube.y * 0.5 + 0.5;
+        let py_w  = (0.18 + rnd.z * 0.05) * (1.0 - 0.92 * u_tip) * (1.0 + snap * 0.16);
+        let py_h  = (0.34 + rnd.x * 0.12) * u_tip * half * (1.0 + snap * 0.22);
+        let jewel = rot_z(rot_y(vec3(cube.x * py_w, py_h, cube.z * py_w), 0.7853982 + t * 1.4), 0.20 * sin(t * 1.1 + u_o * 6.28));
+        let loc   = vec3(cos(ang) * rad, bob + y_center, sin(ang) * rad) + jewel;
+
+        pos = loc * scale;
+        let blink = 0.5 + 0.5 * sin(bt * 3.14159265 + u_o * 12.56637);
+        hot   = clamp(0.38 + blink * 0.56 + snap * 0.25, 0.0, 1.30);
+        h_out = fract(base_hue + 0.45 * step(0.5, rnd.x) + u_o * 0.12);
+        s_out = 0.78;
+        v_out = 0.96;
+      }
+    }
+
+    position = pos;
+    tint     = hsv_to_rgb(vec3(h_out, s_out, v_out));
+    size     = hot;
+  }
+}
