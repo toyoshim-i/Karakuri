@@ -1,0 +1,305 @@
+// Kronos Maelstrom: a colossal procedural vertex-shader-art polyhedral vortex.
+// Combines four interlocking 3D geometric systems from a single triangle stream:
+//   1. Singularity Core: 3D tetrahedral crystal spikes pulsing at the origin
+//   2. Twin Leviathan Ribbons: counter-spiraling folded origami V-wing helices
+//   3. Gyroscopic Megalith Rings: three inclined halos of 3D prism blades
+//   4. Abyssal Wave-Sea: continuous 64x64 faceted low-poly ocean with radial
+//      beat shockwaves and vortex depression
+//
+//     cargo run -p karakuri-cli -- --take-in examples/kronos_maelstrom.kset
+//     cargo run -p karakuri-cli -- --load-set kronos_maelstrom
+
+proc kronos_maelstrom {
+  kind     L1
+  topology triangles
+  capacity [12288, 131072] = 98304
+
+  // Overall scale of the twin-helix vortex.
+  param radius   : float [1.5, 8.0] = 3.8
+
+  // Circulation speed of the helix and rings.
+  param speed    : float [-2.0, 2.0] = 0.45
+
+  // Transient flare / shockwave intensity; bind to onset.
+  param surge    : float [0.0, 2.5] = 0.75
+
+  // Harmonic twist and folding energy; bind to energy.
+  param pulse    : float [0.0, 2.5] = 0.85
+
+  // Amplitude of the abyssal faceted wave-sea; bind to bass.
+  param wave_amp : float [0.0, 3.0] = 1.1
+
+  // Global tumble speed in turns per second.
+  param spin     : float [-0.5, 0.5] = 0.04
+
+  // Base chromatic palette hue [0, 1].
+  param hue      : float [0.0, 1.0] = 0.58
+
+  emit position, uv, tint, size
+
+  element {
+    let tri       = seed / 3u;
+    let corner    = seed % 3u;
+    let total_tri = capacity / 3u;
+
+    // Barycentric coordinates for sharp wireframe laser edges in L4.
+    var bc = vec2(0.0);
+    if corner == 0u { bc = vec2(1.0, 0.0); }
+    if corner == 1u { bc = vec2(0.0, 1.0); }
+    uv = bc;
+
+    // Beat transient + audio surge.
+    let beat_hit = pow(1.0 - fract(beats), 3.5);
+    let energy_k = clamp(beat_hit * 0.7 + surge * 0.55, 0.0, 1.5);
+
+    // Partition triangle budget:
+    //   0 .. core_end  : Singularity Core (6%, 4-tri 3D tetrahedra)
+    //   core_end .. helix_end : Twin Leviathan Origami Ribbons (34%, bold spaced V-wings)
+    //   helix_end .. ring_end : Gyroscopic Megalith Rings (24%, 4-tri 3D prism blades)
+    //   ring_end .. total_tri : Abyssal Wave-Sea (36%, continuous 64x64+ quad mesh)
+    let core_end  = total_tri * 6u / 100u;
+    let helix_end = total_tri * 40u / 100u;
+    let ring_end  = total_tri * 64u / 100u;
+
+    var pos  = vec3(0.0);
+    var col  = vec3(0.5);
+    var heat = energy_k;
+
+    if tri < core_end {
+      // =========================================================================
+      // 1. SINGULARITY CORE: 3D Tetrahedral Crystal Shards
+      // =========================================================================
+      let tet_idx = tri / 4u;
+      let face_id = tri % 4u;
+
+      let f_idx = float(tet_idx);
+      let f_tot = max(float(core_end / 4u), 1.0);
+
+      // Fibonacci sphere distribution
+      let phi   = f_idx * 2.3999632;
+      let y_sph = 1.0 - (f_idx / f_tot) * 2.0;
+      let r_sph = sqrt(max(1.0 - y_sph * y_sph, 0.0));
+      let dir   = vec3(cos(phi) * r_sph, y_sph, sin(phi) * r_sph);
+
+      // Pulsing radial spike extension
+      let spike_wave = sin(f_idx * 0.37 + t * 4.5 * speed) * 0.5 + 0.5;
+      let core_r     = 0.85 + spike_wave * (0.65 + energy_k * 0.95);
+      let base_c     = dir * (0.45 + energy_k * 0.25);
+      let tip_p      = dir * (core_r + 0.55 + energy_k * 0.8);
+
+      // Orthonormal basis around radial direction
+      var ref_ax = vec3(0.0, 1.0, 0.0);
+      if abs(dir.y) > 0.92 { ref_ax = vec3(1.0, 0.0, 0.0); }
+      let tan_v = normalize(cross(dir, ref_ax));
+      let bin_v = cross(dir, tan_v);
+
+      let w_rad = 0.14 + 0.08 * spike_wave;
+      let spin_a = t * 2.5 * speed + f_idx * 0.5;
+      let b0 = base_c + (tan_v * cos(spin_a) + bin_v * sin(spin_a)) * w_rad;
+      let b1 = base_c + (tan_v * cos(spin_a + 2.0943951) + bin_v * sin(spin_a + 2.0943951)) * w_rad;
+      let b2 = base_c + (tan_v * cos(spin_a + 4.1887902) + bin_v * sin(spin_a + 4.1887902)) * w_rad;
+
+      // Pick 3 vertices of the tetrahedron face
+      var v0 = b0;
+      var v1 = b1;
+      var v2 = tip_p;
+      if face_id == 1u { v0 = b1; v1 = b2; v2 = tip_p; }
+      if face_id == 2u { v0 = b2; v1 = b0; v2 = tip_p; }
+      if face_id == 3u { v0 = b0; v1 = b2; v2 = b1; }
+
+      if corner == 0u { pos = v0; }
+      if corner == 1u { pos = v1; }
+      if corner == 2u { pos = v2; }
+
+      let c_hue = fract(hue - 0.45 + spike_wave * 0.10 + t * 0.03);
+      col  = hsv_to_rgb(vec3(c_hue, 0.78, 1.05 + energy_k * 0.65));
+      heat = clamp(0.55 + energy_k * 0.65, 0.0, 1.4);
+    } else if tri < helix_end {
+      // =========================================================================
+      // 2. TWIN LEVIATHAN ORIGAMI RIBBONS: Counter-Spiraling Folded V-Wings
+      // =========================================================================
+      let h_tri  = tri - core_end;
+      let wing_id = h_tri / 2u;       // 2 triangles per folded V-wing
+      let side    = h_tri % 2u;       // 0 = left fin, 1 = right fin
+      let strand  = wing_id % 2u;     // 2 intertwined helix strands
+      let seg_idx = wing_id / 2u;
+      let f_seg_tot = max(float((helix_end - core_end) / 4u), 1.0);
+
+      let u = float(seg_idx) / f_seg_tot;
+      let strand_off = float(strand) * 3.14159265;
+      let turns = 3.0;
+      let theta = u * 6.2831853 * turns + strand_off + t * speed * 1.6;
+
+      // Toroidal-conical vortex envelope: narrow at bottom/top, flaring wide in middle
+      let arch    = sin(u * 3.14159265);
+      let r_helix = radius * (0.42 + 0.68 * arch) * (1.0 + 0.14 * sin(u * 18.0 - t * 3.0) + energy_k * 0.12);
+      let y_helix = (u - 0.5) * 9.5 + 0.45 * sin(theta * 2.0 + t * 1.5);
+
+      let cen = vec3(cos(theta) * r_helix, y_helix, sin(theta) * r_helix);
+
+      // Analytic tangent along helix
+      let dth  = 0.02;
+      let du   = dth / (6.2831853 * turns);
+      let u_n  = u + du;
+      let th_n = theta + dth;
+      let r_n  = radius * (0.42 + 0.68 * sin(u_n * 3.14159265)) * (1.0 + 0.14 * sin(u_n * 18.0 - t * 3.0) + energy_k * 0.12);
+      let y_n  = (u_n - 0.5) * 9.5 + 0.45 * sin(th_n * 2.0 + t * 1.5);
+      let next_c = vec3(cos(th_n) * r_n, y_n, sin(th_n) * r_n);
+
+      let fwd_v = normalize(next_c - cen + vec3(0.0001));
+      let out_v = normalize(vec3(cen.x, 0.0, cen.z) + vec3(0.0001));
+      let bin_v = normalize(cross(fwd_v, out_v) + vec3(0.0001));
+      let nor_v = cross(bin_v, fwd_v);
+
+      // Origami wing folding angle ripples down the spine; scale rhythmically
+      // so alternating fins form dramatic armored dragon-scales with gaps
+      let wave_fold = sin(u * 24.0 - t * 4.2 + float(strand) * 1.57);
+      let fold_ang  = 0.35 + 0.65 * wave_fold + pulse * 0.45 + energy_k * 0.35;
+      let scale_mod = 0.55 + 0.45 * sin(float(seg_idx) * 0.75);
+      let span      = (0.55 + 0.75 * arch) * scale_mod * (1.0 + energy_k * 0.35);
+      let chord     = (0.45 + 0.35 * arch) * scale_mod;
+
+      // Spine vertices (front & back along fwd_v) and outer wing tip
+      let p_front = cen + fwd_v * chord;
+      let p_back  = cen - fwd_v * (chord * 0.65);
+
+      var sgn = 1.0;
+      if side == 1u { sgn = -1.0; }
+      let wing_dir = bin_v * (sgn * cos(fold_ang)) + nor_v * sin(fold_ang);
+      let p_tip    = cen - fwd_v * (chord * 0.30) + wing_dir * span;
+
+      if corner == 0u { pos = p_front; }
+      if corner == 1u {
+        if side == 0u { pos = p_back; } else { pos = p_tip; }
+      }
+      if corner == 2u {
+        if side == 0u { pos = p_tip; } else { pos = p_back; }
+      }
+
+      let h_hue = fract(hue + u * 0.22 + float(strand) * 0.12 + wave_fold * 0.04);
+      col  = hsv_to_rgb(vec3(h_hue, 0.85, 0.75 + 0.25 * scale_mod + energy_k * 0.4));
+      heat = clamp(0.20 + 0.45 * abs(wave_fold) + energy_k * 0.45, 0.0, 1.3);
+    } else if tri < ring_end {
+      // =========================================================================
+      // 3. GYROSCOPIC MEGALITH RINGS: 3 Inclined Halos of 3D Prism Blades
+      // =========================================================================
+      let r_tri   = tri - helix_end;
+      let prism_i = r_tri / 4u;
+      let face_id = r_tri % 4u;
+      let prism_t = (ring_end - helix_end) / 4u;
+
+      let ring_id = prism_i % 3u;
+      let idx_in  = prism_i / 3u;
+      let f_tot_in = max(float(prism_t / 3u), 1.0);
+
+      let u   = float(idx_in) / f_tot_in;
+      let ang = u * 6.2831853 + t * speed * (0.45 - float(ring_id) * 0.38);
+
+      let ring_r = radius * (1.32 + float(ring_id) * 0.42) * (1.0 + energy_k * 0.08);
+      let wave_y = 0.28 * sin(u * 12.0 + t * 3.0 + float(ring_id) * 2.1);
+
+      // Local ring position in XZ plane
+      let local_c = vec3(cos(ang) * ring_r, wave_y, sin(ang) * ring_r);
+      let rad_v   = normalize(vec3(cos(ang), 0.0, sin(ang)));
+      let tan_v   = vec3(-sin(ang), 0.0, cos(ang));
+      let up_v    = vec3(0.0, 1.0, 0.0);
+
+      // Blade orientation pitches in a traveling harmonic wave
+      let pitch   = sin(u * 18.0 - t * 3.5 + float(ring_id)) * 0.65 + pulse * 0.3;
+      let blade_f = normalize(tan_v * cos(pitch) + up_v * sin(pitch));
+      let blade_u = normalize(cross(rad_v, blade_f));
+
+      let b_len = 0.38 + 0.25 * energy_k;
+      let b_wid = 0.14;
+      let b_hgt = 0.16;
+
+      let p_tip = local_c + blade_f * b_len;
+      let p_b0  = local_c - blade_f * (b_len * 0.4) + rad_v * b_wid;
+      let p_b1  = local_c - blade_f * (b_len * 0.4) - rad_v * b_wid * 0.5 + blade_u * b_hgt;
+      let p_b2  = local_c - blade_f * (b_len * 0.4) - rad_v * b_wid * 0.5 - blade_u * b_hgt;
+
+      var v0 = p_b0;
+      var v1 = p_b1;
+      var v2 = p_tip;
+      if face_id == 1u { v0 = p_b1; v1 = p_b2; v2 = p_tip; }
+      if face_id == 2u { v0 = p_b2; v1 = p_b0; v2 = p_tip; }
+      if face_id == 3u { v0 = p_b0; v1 = p_b2; v2 = p_b1; }
+
+      var lpos = v0;
+      if corner == 1u { lpos = v1; }
+      if corner == 2u { lpos = v2; }
+
+      // Tilt each gyroscopic ring along a different axis
+      if ring_id == 0u {
+        lpos = rot_x(lpos, 0.42 + t * 0.18 * speed);
+        lpos = rot_z(lpos, 0.25);
+      } else if ring_id == 1u {
+        lpos = rot_z(lpos, -0.58 - t * 0.22 * speed);
+        lpos = rot_x(lpos, -0.30);
+      } else {
+        lpos = rot_x(lpos, -0.75 + t * 0.15 * speed);
+        lpos = rot_y(lpos, 0.50);
+      }
+      pos = lpos;
+
+      let r_hue = fract(hue + 0.06 * float(ring_id) + u * 0.15 - 0.08);
+      col  = hsv_to_rgb(vec3(r_hue, 0.82, 0.80 + energy_k * 0.35));
+      heat = clamp(0.25 + energy_k * 0.55, 0.0, 1.3);
+    } else {
+      // =========================================================================
+      // 4. ABYSSAL WAVE-SEA: Continuous 64x64 Faceted Low-Poly Ocean Mesh
+      // =========================================================================
+      let w_tri   = tri - ring_end;
+      let grid_n  = 64u;
+      let quad_id = (w_tri / 2u) % (grid_n * grid_n);
+      let half_id = w_tri % 2u;
+
+      let gx = quad_id % grid_n;
+      let gz = quad_id / grid_n;
+
+      // Determine grid corner offset (0 or 1) for this triangle vertex
+      var ox = 0u;
+      var oz = 0u;
+      if half_id == 0u {
+        if corner == 1u { ox = 1u; oz = 0u; }
+        if corner == 2u { ox = 0u; oz = 1u; }
+      } else {
+        if corner == 0u { ox = 1u; oz = 0u; }
+        if corner == 1u { ox = 1u; oz = 1u; }
+        if corner == 2u { ox = 0u; oz = 1u; }
+      }
+
+      let fx = (float(gx + ox) / float(grid_n) - 0.5) * 44.0;
+      let fz = (float(gz + oz) / float(grid_n) - 0.5) * 44.0;
+
+      let d_center = sqrt(fx * fx + fz * fz);
+      let ang_xz   = atan2(fz, fx);
+
+      // Radial beat shockwaves + swirling vortex funnel + cross-interference
+      let shock  = sin(d_center * 1.45 - t * 4.8 * speed) * exp(-d_center * 0.055);
+      let swirl  = sin(ang_xz * 4.0 + d_center * 0.55 - t * 2.2 * speed) * 0.45;
+      let cross_w = sin(fx * 0.45 + t * 1.4) * cos(fz * 0.45 - t * 1.1) * 0.55;
+      let funnel = -2.8 * exp(-d_center * d_center * 0.035);
+
+      let fy = -5.2 + funnel + (shock * (1.2 + energy_k * 0.9) + swirl + cross_w) * wave_amp;
+
+      pos  = vec3(fx, fy, fz);
+
+      let crest  = clamp((shock + cross_w + 1.0) * 0.5, 0.0, 1.0);
+      let s_hue  = fract(hue - 0.06 + d_center * 0.008 + crest * 0.08);
+      col  = hsv_to_rgb(vec3(s_hue, 0.88, 0.45 + crest * 0.48 + energy_k * 0.25));
+      heat = clamp(0.14 + crest * 0.45 + energy_k * 0.35, 0.0, 1.2);
+    }
+
+    // Tumble the floating vortex assembly (Core, Ribbons, Rings); keep sea grounded
+    if tri < ring_end {
+      let tumble_ax  = normalize(vec3(0.15, 1.0, 0.10));
+      let tumble_ang = t * spin * 6.2831853;
+      pos = rot_axis(pos, tumble_ax, tumble_ang);
+    }
+
+    position = pos;
+    tint     = col;
+    size     = heat;
+  }
+}

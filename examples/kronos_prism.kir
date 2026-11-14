@@ -1,0 +1,100 @@
+// High-contrast faceted obsidian-crystal renderer for Kronos Maelstrom.
+// Uses derivative-antialiased barycentric wireframe lasers (`fwidth`),
+// screen-space flat normals oriented to the recovered camera eye, dual-source
+// lighting (central singularity core + zenith rim), Fresnel iridescence, and
+// abyssal atmospheric fog.
+//
+//     cargo run -p karakuri-cli -- --take-in examples/kronos_maelstrom.kset
+//     cargo run -p karakuri-cli -- --load-set kronos_maelstrom
+
+proc kronos_prism {
+  kind  L4
+  blend opaque
+
+  consumes position, uv, tint, size
+
+  // Thickness of the glowing wireframe edge in screen pixels.
+  param wire_px  : float [0.4, 4.0] = 0.85
+
+  // Intensity of the neon wireframe lasers.
+  param neon     : float [0.2, 8.0] = 1.45
+
+  // Metallic facet reflectivity / fill brightness.
+  param facet    : float [0.0, 1.5] = 0.38
+
+  // Distance at which the abyssal wave-sea fades into deep haze.
+  param fog      : float [10.0, 80.0] = 24.0
+
+  // Master exposure multiplier.
+  param exposure : float [0.2, 4.0] = 0.92
+
+  vertex {
+    clip       = camera * vec4(position, 1.0);
+    point_rate = 1.0;
+  }
+
+  fragment {
+    // Recover world-space camera position from the view-projection matrix.
+    let c0 = camera * vec4(1.0, 0.0, 0.0, 0.0);
+    let c1 = camera * vec4(0.0, 1.0, 0.0, 0.0);
+    let c2 = camera * vec4(0.0, 0.0, 1.0, 0.0);
+    let c3 = camera * vec4(0.0, 0.0, 0.0, 1.0);
+    let r0 = vec3(c0.x, c1.x, c2.x);
+    let r1 = vec3(c0.y, c1.y, c2.y);
+    let r3 = vec3(c0.w, c1.w, c2.w);
+    let k13 = cross(r1, r3);
+    let eye_at = -(c3.x * k13 + c3.y * cross(r3, r0) + c3.w * cross(r0, r1)) / dot(r0, k13);
+
+    // View vector and camera-facing screen-space flat normal.
+    let to_eye = eye_at - position;
+    let dist   = length(to_eye);
+    let v      = to_eye / max(dist, 0.0001);
+    var n      = flat_normal(position);
+    if dot(n, v) < 0.0 {
+      n = -n;
+    }
+
+    // Derivative-antialiased barycentric wireframe edge distance in pixels.
+    let b2   = 1.0 - uv.x - uv.y;
+    let b3   = vec3(uv.x, uv.y, b2);
+    let fw   = max(fwidth(b3), vec3(0.0005));
+    let px_d = b3 / fw;
+    let d_px = min(px_d.x, min(px_d.y, px_d.z));
+    let wire = 1.0 - smoothstep(0.0, wire_px, d_px);
+    let halo = exp(-max(d_px, 0.0) * 0.45) * 0.25;
+
+    // Dual lighting: intense point light at the singularity core (0, 0, 0)
+    // plus a crisp zenith directional light.
+    let to_core = -position;
+    let d_core  = length(to_core);
+    let l_core  = to_core / max(d_core, 0.0001);
+    let att     = 1.0 / (1.0 + d_core * d_core * 0.018);
+
+    let l_sky   = normalize(vec3(0.35, 0.90, 0.25));
+    let diff_c  = max(dot(n, l_core), 0.0) * att;
+    let diff_s  = max(dot(n, l_sky), 0.0);
+
+    let h_core  = normalize(l_core + v);
+    let h_sky   = normalize(l_sky + v);
+    let spec_c  = pow(max(dot(n, h_core), 0.0), 42.0) * att * 1.8;
+    let spec_s  = pow(max(dot(n, h_sky), 0.0), 36.0) * 0.55 * step(0.0, dot(n, l_sky));
+    let fresnel = pow(1.0 - max(dot(n, v), 0.0), 3.0);
+
+    // Obsidian-metallic facet base + tinted diffuse & Fresnel rim.
+    let dark_base = vec3(0.010, 0.014, 0.028);
+    let lit_face  = dark_base + tint * (0.06 + 0.55 * diff_c + 0.22 * diff_s) * facet
+                  + tint * fresnel * 0.35;
+    let spec_col  = vec3(0.85, 0.95, 1.0) * spec_c + vec3(0.55, 0.78, 1.0) * spec_s;
+
+    // Hyper-bright wireframe lasers modulated by vertex `size` (heat).
+    let heat      = clamp(size, 0.0, 1.5);
+    let edge_emit = tint * (wire + halo) * neon * (0.45 + heat * 0.95)
+                  + vec3(wire * pow(heat, 2.0) * 0.45);
+
+    let lit  = lit_face + spec_col + edge_emit;
+    let keep = 1.0 / (1.0 + (dist / fog) * (dist / fog));
+    let haze = vec3(0.005, 0.008, 0.022);
+
+    color = vec4(mix(haze, lit, vec3(keep)) * exposure, 1.0);
+  }
+}
