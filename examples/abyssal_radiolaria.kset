@@ -1,0 +1,8 @@
+{"t":"set","id":"abyssal_radiolaria","v":1}
+{"t":"part","layer":"L1","path":"step_grid.kir"}
+{"t":"part","layer":"L4","path":"abyssal_radiolaria.kir"}
+{"t":"part","layer":"L5","path":"bloom.kir"}
+{"t":"capacity","layer":"L1","value":256}
+{"t":"param","layer":"L5","key":"amount","value":0.75}
+{"t":"bind","layer":"L4","key":"pulse","signal":"onset","curve":"pow2","range":[0.25,1.60]}
+{"t":"bind","layer":"L4","key":"caustics","signal":"energy","curve":"smooth","range":[0.65,1.85]}

@@ -1,0 +1,223 @@
+// A raymarched bioluminescent deep-sea radiolarian suspended in abyssal water,
+// combining perforated silica exoskeleton sphere-tracing, wrap-around subsurface
+// scattering (SSS), an internal pulsing nucleus visible through the pores, and
+// volumetric underwater caustic light shafts:
+//
+//   1. Perforated Silica Exoskeleton: A spherical-harmonic lobed shell carved
+//      with C1-smooth gyroid filigree pores and smooth-unioned with 14 tapered
+//      radial silica spines (6 cardinal + 8 diagonal), breathing with the beat.
+//   2. Internal Bioluminescent Nucleus: A pulsing coral-gold core suspended
+//      inside the hollow lattice, visible directly through the pores and
+//      illuminating the inner shell walls via radial backlight SSS.
+//   3. Volumetric Caustic Shafts: Dual-wave interference sunbeams attenuated by
+//      water depth and distance.
+//
+// Draws the whole frame and reads no geometry.
+//
+//     cargo run -p karakuri-cli -- --take-in examples/abyssal_radiolaria.kset
+//     cargo run -p karakuri-cli -- --load-set abyssal_radiolaria
+
+proc abyssal_radiolaria {
+  kind  L4
+  blend additive
+
+  // Flow speed of the gyroid pore morphing, orbital drift, and caustic waves.
+  param flow     : float [-2.0, 2.0] = 0.65
+
+  // Beat-reactive spine extension and internal nucleus flare; bind to onset.
+  param pulse    : float [0.0, 2.0] = 0.75
+
+  // Gyroid pore openness across the silica exoskeleton.
+  param porosity : float [0.15, 0.85] = 0.48
+
+  // Wrap-around subsurface scattering strength inside the translucent silica.
+  param sss      : float [0.0, 2.5] = 1.45
+
+  // Volumetric underwater caustic light-shaft intensity; bind to energy.
+  param caustics : float [0.0, 2.5] = 0.85
+
+  // Bioluminescent palette shift (0 = abyssal cyan/coral, 0.5 = violet/emerald).
+  param hue      : float [0.0, 1.0] = 0.0
+
+  // Master output exposure.
+  param exposure : float [0.2, 4.0] = 1.15
+
+  fragment {
+    // Reconstruct an isotropic camera basis from built-in `eye` and `ray` so
+    // desktop and WebXR projections frame the radiolarian cleanly at the origin.
+    let fw   = normalize(-eye);
+    let rt   = normalize(cross(fw, vec3(0.0, 1.0, 0.0)));
+    let up   = cross(rt, fw);
+    let uv_p = vec2(dot(ray, rt), dot(ray, up)) / max(dot(ray, fw), 0.15);
+
+    let time     = t * flow;
+    let beat_hit = pow(1.0 - fract(beats), 3.0);
+    let excite   = clamp(pulse * 0.65 + beat_hit * 0.75, 0.0, 1.8);
+
+    let yaw = t * 0.14;
+    let tip = 0.14 * sin(t * 0.23) - 0.08;
+    let ro  = rot_x(rot_y(vec3(0.0, 0.12 * sin(t * 0.31), 3.45), yaw), tip);
+    let rd  = rot_x(rot_y(normalize(vec3(uv_p * 1.10, -1.0)), yaw), tip);
+
+    // Transform ray once into radiolarian body space.
+    let body_yaw  = time * 0.22;
+    let body_tilt = sin(time * 0.31) * 0.22;
+    let ro_b      = rot_x(rot_y(ro, body_yaw), body_tilt);
+    let rd_b      = rot_x(rot_y(rd, body_yaw), body_tilt);
+
+    let pore_freq = 6.2 + 0.35 * sin(time * 0.45);
+    let pore_inv  = 0.42 / pore_freq;
+    let shift     = vec3(0.0, time * 0.45, time * 0.25);
+    let spine_len = 1.62 + excite * 0.24;
+    let sp_inv    = 1.0 / max(spine_len - 0.72, 0.01);
+    let core_rad  = 0.42 + 0.08 * excite;
+    let diag_d    = vec3(0.57735027);
+
+    // Start marching right outside the bounding sphere so all 12 steps are
+    // spent on high-precision surface and pore-interior convergence.
+    let b_sph     = dot(ro_b, rd_b);
+    var dist_t    = max(0.8, -b_sph - 1.85);
+    var hit       = 0.0;
+    var is_core   = 0.0;
+    var core_glow = 0.0;
+    var exo_glow  = 0.0;
+
+    for i in 0..12 {
+      let p  = ro_b + rd_b * dist_t;
+      let p2 = p * p;
+      let r2 = p2.x + p2.y + p2.z;
+      let r  = sqrt(max(r2, 0.0001));
+
+      // Gyroid filigree cage: `abs(g) < porosity` forms the solid silica struts,
+      // while `abs(g) > porosity` carves open pores revealing the glowing nucleus.
+      let q       = p * pore_freq + shift;
+      let g       = dot(sin(q), cos(q.yzx));
+      let d_shell = abs(r - 0.90 - 0.03 * g) - 0.055;
+      let d_pores = (abs(g) - porosity) * pore_inv;
+      let d_cage  = max(d_shell, d_pores);
+
+      // 8 octahedral radial silica spines along (±1, ±1, ±1) / sqrt(3).
+      let ap      = abs(p);
+      let s_dg    = (ap.x + ap.y + ap.z) * 0.57735027;
+      let d_dg    = sqrt(max(r2 - s_dg * s_dg, 0.0));
+      let sp_rad  = max(0.005, 0.054 * (1.0 - (r - 0.72) * sp_inv));
+      let d_sp    = max(d_dg - sp_rad, max(0.72 - r, r - spine_len));
+
+      let d_exo = min(d_cage, d_sp);
+
+      // Internal pulsing bioluminescent nucleus (reuses gyroid harmonic `g`).
+      let d_core = (r - core_rad - 0.035 * g) * 0.75;
+
+      let d = min(d_exo, d_core);
+
+      // Volumetric accumulation along the ray.
+      let keep  = 1.0 - hit;
+      core_glow = core_glow + keep / (1.0 + d_core * d_core * 45.0);
+      exo_glow  = exo_glow  + keep / (1.0 + d_exo  * d_exo  * 180.0);
+
+      if d < 0.012 && hit < 0.5 {
+        hit     = 1.0;
+        is_core = step(d_core, d_exo);
+      }
+      dist_t = min(dist_t + (1.0 - hit) * max(d * 0.90, 0.016), 8.0);
+    }
+
+    // 2-slice volumetric underwater caustic light shafts (unoccluded on miss rays).
+    var caustic_acc = 0.0;
+    for j in 0..2 {
+      let slice_t = 1.6 + float(j) * 2.2;
+      let occ     = 1.0 - hit * step(dist_t, slice_t);
+      let wp_s    = ro + rd * slice_t;
+      let c_uv    = wp_s.xz - wp_s.y * vec2(0.32, 0.18);
+      let w1      = sin(c_uv.x * 2.2 + time * 0.85 + c_uv.y * 1.4);
+      let w2      = cos(c_uv.y * 2.5 - time * 0.70 - c_uv.x * 1.2);
+      let c_v     = clamp(0.5 + 0.5 * w1 * w2, 0.0, 1.0);
+      let c_v2    = c_v * c_v;
+      let atten   = 1.0 / (1.0 + max(2.0 - wp_s.y, 0.0) * 0.65 + slice_t * 0.30);
+      caustic_acc = caustic_acc + occ * (c_v2 * c_v2) * atten * 0.45;
+    }
+
+    // Analytical surface normal at the hit point `hp` in body space.
+    let wp_h  = ro + rd * dist_t;
+    let hp    = ro_b + rd_b * dist_t;
+    let r_h   = max(length(hp), 0.001);
+    let rad_n = hp / r_h;
+
+    let shell_r_h = 0.90;
+    let d_shell_h = abs(r_h - shell_r_h) - 0.055;
+    let grad_sh   = rad_n * sign(r_h - shell_r_h);
+
+    let q_h       = hp * pore_freq + shift;
+    let sq_h      = sin(q_h);
+    let cq_h      = cos(q_h);
+    let g_h       = dot(sq_h, cq_h.yzx);
+    let d_pores_h = (abs(g_h) - porosity) * pore_inv;
+    let grad_pr   = sign(g_h) * (cq_h * cq_h.yzx - sq_h.zxy * sq_h) * 0.42;
+
+    let h_ph     = clamp(0.5 - 0.5 * (d_shell_h - d_pores_h) / 0.04, 0.0, 1.0);
+    let d_cage_h = mix(d_shell_h, d_pores_h, h_ph) + 0.04 * h_ph * (1.0 - h_ph);
+    let grad_cg  = mix(grad_sh, grad_pr, vec3(h_ph));
+
+    // Octahedral spine gradient blend.
+    let ap_h    = abs(hp);
+    let d_dg_h  = length(ap_h - diag_d * dot(ap_h, diag_d));
+    let sp_rh   = max(0.005, 0.054 * (1.0 - clamp((r_h - 0.72) * sp_inv, 0.0, 1.0)));
+    let d_sp_h  = max(d_dg_h - sp_rh, max(0.72 - r_h, r_h - spine_len));
+
+    let grad_sp = normalize((ap_h - diag_d * dot(ap_h, diag_d)) * sign(hp) + vec3(0.0001));
+
+    let w_sp    = clamp(0.5 + 0.5 * (d_cage_h - d_sp_h) / 0.06, 0.0, 1.0);
+    let surf_n  = normalize(mix(grad_cg, grad_sp, vec3(w_sp)) + rad_n * 0.05);
+    let world_n = rot_y(rot_x(surf_n, -body_tilt), -body_yaw);
+    let view_d  = -rd;
+
+    // Color palette (tunable via `hue`): deep midnight indigo abyss, electric cyan silica, warm coral nucleus.
+    let c_silica  = hsv_to_rgb(vec3(fract(0.52 + hue), 0.75, 0.90));
+    let c_rim     = hsv_to_rgb(vec3(fract(0.47 + hue), 0.85, 1.00));
+    let c_nucleus = hsv_to_rgb(vec3(fract(0.95 + hue), 0.85, 1.00));
+    let c_abyss   = hsv_to_rgb(vec3(fract(0.63 + hue), 0.92, 0.08));
+    let c_caustic = hsv_to_rgb(vec3(fract(0.51 + hue), 0.75, 0.85));
+
+    // Lighting: top-down sunbeam + radial bioluminescent core backlight.
+    let sun_dir  = normalize(vec3(0.25, 0.92, 0.28));
+    let core_dir = normalize(-wp_h);
+
+    let diff_sun = max(dot(world_n, sun_dir), 0.0);
+    let fr_base  = 1.0 - clamp(dot(world_n, view_d), 0.0, 1.0);
+    let fresnel  = fr_base * fr_base * fr_base;
+    let half_v   = normalize(sun_dir + view_d);
+    let sp_b     = max(dot(world_n, half_v), 0.0);
+    let sp_2     = sp_b * sp_b;
+    let sp_4     = sp_2 * sp_2;
+    let sp_8     = sp_4 * sp_4;
+    let sp_16    = sp_8 * sp_8;
+    let spec_sun = sp_16 * sp_16;
+
+    // Wrap-around Subsurface Scattering (SSS) from both top sunbeams and internal nucleus.
+    let wrap_sun   = clamp((dot(world_n, sun_dir) + 0.55) / 1.55, 0.0, 1.0);
+    let tr_b       = clamp(dot(view_d, -sun_dir + world_n * 0.45), 0.0, 1.0);
+    let trans_sun  = tr_b * tr_b;
+    let wrap_core  = clamp((dot(world_n, core_dir) + 0.70) / 1.70, 0.0, 1.0);
+    let core_atten = 1.0 / (0.35 + r_h * r_h * 0.75);
+
+    let exo_col = c_silica * (0.06 + 0.28 * diff_sun + 0.14 * wrap_sun * sss)
+                + c_rim * (fresnel * 0.65 + spec_sun * 0.45 + trans_sun * 0.22 * sss)
+                + c_nucleus * (wrap_core * core_atten * sss * (0.20 + 0.16 * excite));
+
+    let inv_fr  = 1.0 - fresnel;
+    let nuc_col = c_nucleus * (0.95 + 0.55 * excite) + vec3(1.0, 0.85, 0.70) * (inv_fr * inv_fr) * 0.30;
+
+    let surf_col = mix(exo_col, nuc_col, vec3(is_core));
+
+    // Deep abyssal water background gradient.
+    let bg_grad = mix(c_abyss * 0.25, c_abyss * 1.15, vec3(clamp(rd.y * 0.5 + 0.5, 0.0, 1.0)));
+    let fog     = exp(-dist_t * 0.10);
+
+    var col = mix(bg_grad, surf_col, vec3(hit * fog));
+    col = col + c_nucleus * (core_glow * (0.055 + 0.035 * excite));
+    col = col + c_rim     * (exo_glow  * 0.015);
+    col = col + c_caustic * (caustic_acc * caustics);
+
+    color = vec4(col * exposure, 1.0);
+  }
+}
