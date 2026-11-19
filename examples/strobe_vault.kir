@@ -1,0 +1,267 @@
+// Strobe Vault: a raymarched underground brutalist techno bunker drenched in
+// pitch-black shadow, chasing industrial ceiling strobes, razor-sharp scanning
+// acid laser fans, and wet-concrete floor reflections.
+//
+// Combines four raymarched lighting and architectural systems in a single
+// fullscreen L4 pass (no geometry required):
+//   1. Infinite Brutalist Concrete Bunker: 32-step high-precision sphere-traced
+//      domain-repeated chamfered concrete vault ribs, wall relief recesses,
+//      overhead trusses, and floor cable curbs with exact analytical normals.
+//   2. Chasing Ceiling Strobe Curtains: 4-slice depth-occluded volumetric
+//      overhead light cones pulsing in a beat-synced chase sequence through
+//      dark subterranean club haze.
+//   3. Analytic Multi-Beam Acid Laser Fans: three animated volumetric laser
+//      planes evaluated via exact depth-occluded ray-plane intersections with
+//      high-contrast beam striations and crisp surface projection lines where
+//      beams slice across concrete walls, ribs, and wet floors.
+//   4. Wet-Concrete Floor Reflections: procedural puddle roughness modulation
+//      reflecting overhead strobe bars and scanning lasers across dark concrete.
+//
+//     cargo run -p karakuri-cli -- --take-in examples/strobe_vault.kset
+//     cargo run -p karakuri-cli -- --load-set strobe_vault
+
+proc strobe_vault {
+  kind  L4
+  blend additive
+
+  // Forward travel speed down the subterranean vault.
+  param speed    : float [-2.0, 2.0] = 0.85
+
+  // Ceiling strobe flash and volumetric light-curtain drive; bind to onset.
+  param strobe   : float [0.0, 2.5] = 0.95
+
+  // Scanning multi-beam laser fan intensity; bind to energy.
+  param laser    : float [0.0, 2.5] = 1.25
+
+  // Low-end kick thump driving wall slits and subtle camera punch; bind to bass.
+  param thump    : float [0.0, 2.5] = 0.95
+
+  // Subterranean club smoke / volumetric fog density.
+  param haze     : float [0.2, 2.5] = 1.00
+
+  // Laser & industrial accent hue (0.98 = Berlin crimson, 0.35 = acid green, 0.54 = cold cyan).
+  param hue      : float [0.0, 1.0] = 0.98
+
+  // Master output exposure.
+  param exposure : float [0.2, 4.0] = 1.15
+
+  fragment {
+    // Reconstruct isotropic camera basis from built-in `eye` and `ray`.
+    let fw   = normalize(-eye);
+    let rt   = normalize(cross(fw, vec3(0.0, 1.0, 0.0)));
+    let up   = cross(rt, fw);
+    let uv_p = vec2(dot(ray, rt), dot(ray, up)) / max(dot(ray, fw), 0.15);
+
+    // Beat clock: sharp 4-on-the-floor kick envelope & 8th-note strobe gate.
+    let beat_f   = fract(beats);
+    let kick     = pow(1.0 - beat_f, 4.5);
+    let half_hit = pow(1.0 - fract(beats * 2.0), 6.0);
+    let bar_seq  = floor(beats);
+    let kick_drv = clamp(kick * 0.78 + thump * 0.42, 0.0, 1.65);
+    let strb_drv = clamp(half_hit * 0.72 + strobe * 0.75, 0.0, 1.85);
+
+    // Low-angle hypnotic forward camera glide with subtle bass sway & roll.
+    let z_pos = -t * speed * 3.8;
+    let cam_x = sin(t * 0.32) * 0.42;
+    let cam_y = -0.68 + sin(t * 0.58) * 0.12 + kick * 0.05 * thump;
+    let roll  = sin(t * 0.27) * 0.07;
+    let cr    = cos(roll);
+    let sr    = sin(roll);
+    let uv_r  = vec2(uv_p.x * cr - uv_p.y * sr, uv_p.x * sr + uv_p.y * cr);
+
+    let ro = vec3(cam_x, cam_y, z_pos);
+    let rd = normalize(vec3(uv_r * 1.05, -1.0));
+
+    // 16-step pure SDF sphere-tracing for crisp brutalist bunker geometry.
+    var dist_t     = 0.15;
+    var hit        = 0.0;
+    var steps_used = 0.0;
+
+    for i in 0..16 {
+      let p    = ro + rd * dist_t;
+      let ax   = abs(p.x);
+      let qz   = p.z - (floor(p.z * 0.25) + 0.5) * 4.0;
+      let az   = abs(qz);
+      let diag = (ax + p.y) * 0.7071068;
+
+      // Chamfered bunker cavity + heavy concrete rib arches + floor trench curbs.
+      let d_cav  = min(min(3.65 - ax, p.y + 2.15), min(2.65 - p.y, 4.45 - diag));
+      let d_ribs = min(min(max(3.02 - ax, az - 0.42), max(2.18 - p.y, az - 0.38)), max(3.85 - diag, az - 0.44));
+      let d_curb = max(2.45 - ax, max(p.y + 1.85, az - 0.28));
+      let d      = min(min(d_cav, d_ribs), d_curb);
+
+      if d < 0.012 && hit < 0.5 {
+        hit        = 1.0;
+        steps_used = float(i) / 16.0;
+      }
+      dist_t = min(dist_t + (1.0 - hit) * d * 0.96, 48.0);
+    }
+
+    // --- 4-Slice Depth-Occluded Volumetric Ceiling Strobe Light Curtains ---
+    var v_strobe = 0.0;
+    for j in 0..4 {
+      let st_t = 3.2 + float(j) * 5.2;
+      let vis  = smoothstep(st_t - 1.4, st_t + 1.4, dist_t);
+      let sp   = ro + rd * st_t;
+      let s_bf = floor(sp.z * 0.25);
+      let s_qz = sp.z - (s_bf + 0.5) * 4.0;
+      let s_ph = fract((s_bf + bar_seq) * 0.25);
+      let s_on = (1.0 / (1.0 + s_ph * s_ph * 36.0)) * (0.35 + 0.65 * strb_drv) + kick * 0.22;
+      let s_bx = abs(abs(sp.x) - 1.55);
+      let s_by = max(2.55 - sp.y, 0.0);
+      let beam = 1.0 / (1.0 + s_bx * s_bx * 4.8 + s_qz * s_qz * 4.2 + s_by * s_by * 0.55);
+      v_strobe = v_strobe + vis * beam * s_on / (1.0 + st_t * 0.08 * haze);
+    }
+
+    // --- Analytic Depth-Occluded Multi-Beam Scanning Acid Laser Fans (3 planes) ---
+    // Sheet A: wide sweeping overhead fan cutting diagonally down the vault.
+    let tilt_a = sin(t * 0.85) * 0.42;
+    let n_a    = normalize(vec3(sin(tilt_a) * 0.52, cos(tilt_a), 0.26 * cos(t * 0.62)));
+    let org_a  = vec3(0.0, 2.25, z_pos - 12.0);
+    let den_a  = dot(rd, n_a);
+    let ta     = dot(org_a - ro, n_a) / (den_a + sign(den_a + 0.00001) * 0.0001);
+    var v_laser = 0.0;
+    if ta > 0.3 && ta < dist_t {
+      let pa    = ro + rd * ta - org_a;
+      let ra    = length(pa);
+      let s_a   = 0.5 + 0.5 * sin(atan2(pa.x, -pa.z) * 16.0 + t * 2.4);
+      let s2    = s_a * s_a;
+      let s4    = s2 * s2;
+      let ray_a = mix(0.65, 0.04 + 0.96 * s4 * s4, smoothstep(0.4, 2.6, ra));
+      let env_a = exp(-abs(pa.z) * 0.058) * exp(-ta * 0.042 * haze) / (abs(den_a) + 0.18);
+      v_laser   = v_laser + ray_a * env_a * 0.24;
+    }
+
+    // Sheet B: vertical sweeping scanner blade slicing left-right across pillars.
+    let pan_b  = sin(t * 1.15 + 0.8) * 0.48;
+    let n_b    = normalize(vec3(cos(pan_b), 0.22 * sin(t * 0.73), sin(pan_b) * 0.46));
+    let org_b  = vec3(0.0, 0.35, z_pos - 15.5);
+    let den_b  = dot(rd, n_b);
+    let tb     = dot(org_b - ro, n_b) / (den_b + sign(den_b + 0.00001) * 0.0001);
+    if tb > 0.3 && tb < dist_t {
+      let pb    = ro + rd * tb - org_b;
+      let rb    = length(pb);
+      let s_b   = 0.5 + 0.5 * sin(atan2(pb.y, -pb.z) * 14.0 - t * 3.0);
+      let s2    = s_b * s_b;
+      let s4    = s2 * s2;
+      let ray_b = mix(0.65, 0.04 + 0.96 * s4 * s4, smoothstep(0.4, 2.6, rb));
+      let env_b = exp(-abs(pb.z) * 0.058) * exp(-tb * 0.042 * haze) / (abs(den_b) + 0.18);
+      v_laser   = v_laser + ray_b * env_b * 0.22;
+    }
+
+    // Sheet C: distant cross-vault horizontal cutter pulsing on beat.
+    let tilt_c = cos(t * 0.65) * 0.26;
+    let n_c    = normalize(vec3(-sin(tilt_c) * 0.44, cos(tilt_c), 0.18));
+    let org_c  = vec3(0.0, 0.55 + sin(t * 0.9) * 0.80, z_pos - 22.0);
+    let den_c  = dot(rd, n_c);
+    let tc     = dot(org_c - ro, n_c) / (den_c + sign(den_c + 0.00001) * 0.0001);
+    if tc > 0.3 && tc < dist_t {
+      let pc    = ro + rd * tc - org_c;
+      let rc    = length(pc);
+      let s_c   = 0.5 + 0.5 * sin(atan2(pc.x, -pc.z) * 18.0 - t * 3.6);
+      let s2    = s_c * s_c;
+      let s4    = s2 * s2;
+      let ray_c = mix(0.65, 0.035 + 0.965 * s4 * s4, smoothstep(0.5, 3.0, rc));
+      let env_c = exp(-abs(pc.z) * 0.050) * exp(-tc * 0.038 * haze) / (abs(den_c) + 0.20);
+      v_laser   = v_laser + ray_c * env_c * (0.20 + 0.14 * kick_drv);
+    }
+
+    // --- Exact Analytical Surface Normal for Chamfered Brutalist Architecture ---
+    let hp   = ro + rd * dist_t;
+    let h_ax = abs(hp.x);
+    let h_sx = sign(hp.x + 0.00001);
+    let h_bf = floor(hp.z * 0.25);
+    let h_qz = hp.z - (h_bf + 0.5) * 4.0;
+    let h_az = abs(h_qz);
+    let h_dg = (h_ax + hp.y) * 0.7071068;
+
+    let d_wall = min(3.65 - h_ax, max(3.02 - h_ax, h_az - 0.42));
+    let d_flr  = min(hp.y + 2.15, max(2.45 - h_ax, max(hp.y + 1.85, h_az - 0.28)));
+    let d_ceil = min(2.65 - hp.y, max(2.18 - hp.y, h_az - 0.38));
+    let d_cham = min(4.45 - h_dg, max(3.85 - h_dg, h_az - 0.44));
+    let d_ribz = abs(h_az - 0.42);
+
+    var n = vec3(-h_sx, 0.0, 0.0);
+    var best = d_wall;
+    if d_flr < best {
+      best = d_flr;
+      n    = vec3(0.0, 1.0, 0.0);
+    }
+    if d_ceil < best {
+      best = d_ceil;
+      n    = vec3(0.0, -1.0, 0.0);
+    }
+    if d_cham < best {
+      best = d_cham;
+      n    = vec3(-h_sx * 0.7071068, -0.7071068, 0.0);
+    }
+    if d_ribz < 0.05 && (h_ax > 2.96 || hp.y > 2.12 || h_dg > 3.79) {
+      n = vec3(0.0, 0.0, sign(h_qz + 0.00001));
+    }
+
+    let v = -rd;
+
+    // Stark underground palette: pitch-dark concrete, cold xenon strobes, single acid laser hue.
+    let c_laser  = hsv_to_rgb(vec3(hue, 0.96, 1.0));
+    let c_strobe = vec3(0.84, 0.92, 1.0);
+    let c_conc   = vec3(0.022, 0.025, 0.032);
+
+    // Concrete grain & wet-floor puddle reflection mask.
+    let tex_n    = value_noise(hp * 3.2);
+    let is_floor = smoothstep(-2.04, -2.14, hp.y);
+    let puddle   = smoothstep(0.32, 0.72, value_noise(vec3(hp.x * 0.9, 0.0, hp.z * 0.55)));
+    let wet      = is_floor * (0.40 + 0.60 * puddle);
+
+    // Local bay strobe light source positioned overhead (smoothly windowed at bay edges).
+    let h_bay_ph = fract((h_bf + bar_seq) * 0.25);
+    let bay_win  = smoothstep(2.0, 0.35, h_az);
+    let h_bay_on = (exp(-h_bay_ph * 5.5) * (0.45 + 0.65 * strb_drv) + kick * 0.22) * bay_win;
+    let l_pos    = vec3(h_sx * 1.55, 2.38, (h_bf + 0.5) * 4.0);
+    let to_l     = l_pos - hp;
+    let d_l      = length(to_l);
+    let l_dir    = to_l / max(d_l, 0.001);
+    let atten    = 1.0 / (0.45 + d_l * d_l * 0.22);
+
+    let diff     = max(dot(n, l_dir), 0.0) * atten * h_bay_on;
+    let h_vec    = normalize(l_dir + v);
+    let spec_b   = max(dot(n, h_vec), 0.0);
+    let sp2      = spec_b * spec_b;
+    let sp4      = sp2 * sp2;
+    let sp16     = sp4 * sp4 * sp4 * sp4;
+    let spec     = sp16 * atten * h_bay_on * (0.45 + wet * 5.5);
+
+    let nv1      = 1.0 - max(dot(n, v), 0.0);
+    let fresnel  = nv1 * nv1 * nv1;
+
+    // Razor-sharp laser projection lines where sheets A, B & C slice concrete!
+    let h_pa     = hp - org_a;
+    let h_pb     = hp - org_b;
+    let h_pc     = hp - org_c;
+    let proj_a   = exp(-abs(dot(h_pa, n_a)) * 42.0) * exp(-abs(h_pa.z) * 0.055);
+    let proj_b   = exp(-abs(dot(h_pb, n_b)) * 46.0) * exp(-abs(h_pb.z) * 0.055);
+    let proj_c   = exp(-abs(dot(h_pc, n_c)) * 44.0) * exp(-abs(h_pc.z) * 0.050);
+    let proj_l   = (proj_a + proj_b + proj_c) * laser * (1.10 + 0.85 * wet);
+
+    // Direct emissive ceiling strobe fixtures & recessed industrial wall bass slits.
+    let fix_c    = smoothstep(2.54, 2.64, hp.y) * smoothstep(0.45, 0.12, abs(h_ax - 1.55)) * smoothstep(0.32, 0.08, h_az);
+    let fix_w    = smoothstep(3.54, 3.64, h_ax) * smoothstep(0.14, 0.03, abs(hp.y + 0.25)) * smoothstep(0.70, 0.18, abs(h_az - 1.35));
+
+    // Crevice AO + rib edge darkening for brutalist concrete weight.
+    let ao       = clamp(1.0 - steps_used * 0.80, 0.12, 1.0);
+
+    let surf_col = c_conc * (0.12 + 0.18 * tex_n) * ao
+                 + c_strobe * (diff * (0.48 + 0.24 * tex_n) * ao + spec * 0.95 + fresnel * 0.12 * h_bay_on)
+                 + c_laser  * (proj_l * 2.20 + fix_w * kick_drv * 2.8 + fresnel * wet * laser * 0.30)
+                 + c_strobe * (fix_c * h_bay_on * 3.8);
+
+    // Deep pitch-black subterranean smoke swallowing the far end of the bunker.
+    let fog_keep = exp(-dist_t * 0.072 * haze);
+    let bg_haze  = vec3(0.002, 0.003, 0.005) + c_laser * (0.012 * kick_drv);
+
+    var col = mix(bg_haze, surf_col, vec3(hit * fog_keep));
+    col = col + c_strobe * (v_strobe * 0.28);
+    col = col + c_laser  * (v_laser * laser * 1.45);
+
+    color = vec4(col * exposure, 1.0);
+  }
+}

@@ -1,0 +1,11 @@
+{"t":"set","id":"strobe_vault","v":1}
+{"t":"part","layer":"L1","path":"step_grid.kir"}
+{"t":"part","layer":"L4","path":"strobe_vault.kir"}
+{"t":"part","layer":"L5","path":"bloom.kir"}
+{"t":"part","layer":"L5","index":1,"path":"film_grain.kir"}
+{"t":"capacity","layer":"L1","value":256}
+{"t":"param","layer":"L5","index":0,"key":"amount","value":0.62}
+{"t":"param","layer":"L5","index":1,"key":"amount","value":0.06}
+{"t":"bind","layer":"L4","key":"strobe","signal":"onset","curve":"pow2","range":[0.25,2.10]}
+{"t":"bind","layer":"L4","key":"laser","signal":"energy","curve":"smooth","range":[0.55,2.00]}
+{"t":"bind","layer":"L4","key":"thump","signal":"bass","curve":"smooth","range":[0.35,1.85]}
