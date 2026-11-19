@@ -1,0 +1,514 @@
+// Ouroboros Titan: a colossal procedural polyhedral leviathan coiling through
+// electromagnetic accelerator gates above an abyssal tectonic crystal caldera.
+//
+// Partitions 4,096 solid six-sided 3D polyhedra (49,152 triangles, 147,456
+// vertices) across four synchronized vertex-shader-art geometric systems:
+//   1. Colossal Mecha-Leviathan (1,728 bodies): sculpted spearhead dragon head
+//      with beat-roaring articulated jaws, solar singularity oral core, swept
+//      crown horns, and 112 tapering armored spine segments with flexing
+//      rib-wing blades, traveling dorsal energy fins, and wake scales along a
+//      3D (2,3) torus-knot orbit.
+//   2. Cathedral Accelerator Gates (1,152 bodies): six giant tilted polygonal
+//      stator rings straddling the leviathan's trajectory whose inner teeth
+//      recoil and ignite in molten gold as the dragon surges through each gate.
+//   3. Distant Basalt Megalith Ring (480 bodies): colossal floating obsidian
+//      obelisks orbiting safely outside the camera corridor, pulsing on bass.
+//   4. Abyssal Tectonic Caldera Sea (736 bodies): a 27x27 hexagonal-staggered
+//      basin of faceted crystal monoliths deformed by radial beat shockwaves.
+//
+// Each 36-vertex polyhedron emits quad-face coordinates in [-1, 1]^2 on `uv`
+// for diagonal-free beveled panel rendering in `ouroboros_scale.kir`.
+//
+//     cargo run -p karakuri-cli -- --take-in examples/ouroboros_titan.kset
+//     cargo run -p karakuri-cli -- --load-set ouroboros_titan
+
+proc ouroboros_titan {
+  kind     L1
+  topology triangles
+  capacity [18432, 294912] = 147456   // 4,096 solid 3D polyhedra * 36 vertices
+
+  // Orbital swimming speed of the leviathan; shared with `ouroboros_eye`.
+  param speed : float [0.0, 2.5] = 1.0
+
+  // Transient jaw roar, spine shockwave, and gate recoil; bind to onset.
+  param surge : float [0.0, 2.5] = 0.75
+
+  // Harmonic rib-wing flare and plasma wave drive; bind to energy.
+  param pulse : float [0.0, 2.5] = 0.85
+
+  // Abyssal crystal caldera and megalith lift amplitude; bind to bass.
+  param quake : float [0.0, 2.5] = 0.90
+
+  // Overall radius scale of the torus-knot leviathan orbit.
+  param coil  : float [0.5, 1.6] = 1.0
+
+  // Primary electric palette hue [0, 1]; plasma core sits on solar gold/amber.
+  param hue   : float [0.0, 1.0] = 0.56
+
+  emit position, uv, tint, size
+
+  element {
+    let body   = seed / 36u;
+    let rem    = seed % 36u;
+    let face   = rem / 6u;
+    let tri    = (rem % 6u) / 3u;
+    let corner = rem % 3u;
+    let total  = capacity / 36u;
+
+    // Decode unit cube quad-face corner (u, v) in {-1, 1}.
+    var q = corner;
+    if tri == 1u && corner > 0u {
+      q = corner + 1u;
+    }
+    var u = -1.0;
+    var v = -1.0;
+    if q == 1u || q == 2u {
+      u = 1.0;
+    }
+    if q >= 2u {
+      v = 1.0;
+    }
+    let side = float(face % 2u) * 2.0 - 1.0;
+    var cube = vec3(side, u, v);
+    if face / 2u == 1u {
+      cube = vec3(v, side, u);
+    }
+    if face / 2u == 2u {
+      cube = vec3(u, v, side);
+    }
+
+    // Quad-space coordinates in [-1, 1]^2 for 4-sided bevels in L4.
+    uv = vec2(u, v);
+
+    // Beat transient, bar pulse, and master energy drive.
+    let beat_hit = pow(1.0 - fract(beats), 3.2);
+    let bar_hit  = exp(-fract(beats * 0.25) * 7.0);
+    let drive    = clamp(beat_hit * 0.55 + surge * 0.48 + bar_hit * 0.25, 0.0, 1.40);
+
+    // Leviathan head parameter along the (2,3) torus-knot orbit.
+    let a_head = t * speed * 0.42;
+    let r_maj  = 11.2 * coil;
+    let r_min  = 4.0 * coil;
+
+    // Partition capacity (4,096 bodies at default):
+    //   0 .. drag_end        (27/64 = 1,728) : Mecha-Leviathan Head & 112 Segments
+    //   drag_end .. gate_end (9/32  = 1,152) : 6 Cathedral Accelerator Gate Rings
+    //   gate_end .. mono_end (15/128 = 480)  : Distant Floating Obsidian Megaliths
+    //   mono_end .. total    (736)           : Abyssal Tectonic Caldera Sea
+    let drag_end = total * 27u / 64u;
+    let gate_end = drag_end + total * 9u / 32u;
+    let mono_end = gate_end + total * 15u / 128u;
+
+    var pos = vec3(0.0);
+    var col = vec3(0.5);
+    var hot = 0.2;
+
+    // Warm solar-gold complement for high-energy plasma cores and dorsal crests.
+    let gold_hue = fract(hue + 0.52);
+
+    if body < drag_end {
+      // =======================================================================
+      // 1. COLOSSAL MECHA-LEVIATHAN (HEAD + 112 ARTICULATED SPINE SEGMENTS)
+      // =======================================================================
+      let head_n = 112u;
+
+      if body < head_n {
+        // --- 1A. Sculpted Spearhead Dragon Cranium, Roaring Jaws & Crown Horns ---
+        let da = 0.015;
+        let p0 = vec3(
+          (r_maj + r_min * cos(3.0 * a_head)) * cos(2.0 * a_head),
+          r_min * sin(3.0 * a_head) * 1.15 + 2.4,
+          (r_maj + r_min * cos(3.0 * a_head)) * sin(2.0 * a_head)
+        );
+        let a1 = a_head + da;
+        let p1 = vec3(
+          (r_maj + r_min * cos(3.0 * a1)) * cos(2.0 * a1),
+          r_min * sin(3.0 * a1) * 1.15 + 2.4,
+          (r_maj + r_min * cos(3.0 * a1)) * sin(2.0 * a1)
+        );
+        let fwd = normalize(p1 - p0);
+        let rgt = normalize(cross(fwd, vec3(0.0, 1.0, 0.0)) + vec3(0.0001, 0.0, 0.0));
+        let upv = cross(rgt, fwd);
+
+        let h_id  = body;
+        let jaw_a = 0.10 + 0.22 * pow(0.5 + 0.5 * sin(t * 2.2), 2.0) + drive * 0.15;
+
+        var loc   = vec3(0.0);
+        var h_hue = hue;
+        var h_sat = 0.84;
+        var h_val = 0.85;
+
+        if h_id < 36u {
+          // Sharp tapering upper cranium & armored snout ridge (18 pairs)
+          let side_s = 1.0 - 2.0 * float(h_id % 2u);
+          let k      = float(h_id / 2u) / 17.0;
+          let taper  = pow(1.0 - k * 0.90, 0.85);
+          let z_sn   = -0.8 + k * 4.4;
+          let x_sn   = side_s * (0.06 + 0.86 * taper);
+          let y_sn   = 0.42 + 0.28 * sin(k * 3.14159265) - 0.30 * k;
+
+          let tip_t  = 1.0 - 0.52 * (cube.z * 0.5 + 0.5);
+          let s_w    = (0.24 + 0.20 * taper) * tip_t;
+          let s_h    = (0.16 + 0.14 * taper) * tip_t;
+          let s_l    = 0.34;
+          let p_b    = rot_z(vec3(cube.x * s_w, cube.y * s_h, cube.z * s_l), side_s * (-0.36 - 0.18 * k));
+          loc        = rot_x(vec3(x_sn + p_b.x, y_sn + p_b.y, z_sn + p_b.z), -jaw_a * 0.25);
+          hot        = clamp(0.18 + k * 0.48 + drive * 0.38, 0.0, 1.30);
+          h_hue      = fract(hue + 0.02 - k * 0.05);
+        } else if h_id < 64u {
+          // Articulated lower mandible & razor fangs (14 pairs)
+          let m_id   = h_id - 36u;
+          let side_s = 1.0 - 2.0 * float(m_id % 2u);
+          let k      = float(m_id / 2u) / 13.0;
+          let taper  = pow(1.0 - k * 0.90, 0.85);
+          let z_lw   = -0.4 + k * 3.5;
+          let x_lw   = side_s * (0.05 + 0.65 * taper);
+          let y_lw   = -0.28 - 0.10 * sin(k * 3.14159265);
+
+          let m_w    = 0.20 * taper + 0.05;
+          let m_h    = 0.14 * taper + 0.04;
+          let m_l    = 0.28;
+          let p_b    = rot_z(vec3(cube.x * m_w, cube.y * m_h, cube.z * m_l), side_s * 0.32);
+          loc        = rot_x(vec3(x_lw + p_b.x, y_lw + p_b.y, z_lw + p_b.z), jaw_a);
+          hot        = clamp(0.26 + k * 0.52 + drive * 0.44, 0.0, 1.35);
+          h_hue      = fract(gold_hue - k * 0.05);
+          h_val      = 0.90;
+        } else if h_id < 92u {
+          // Twin colossal swept-back crown horns & cheek blades (14 pairs)
+          let c_id   = h_id - 64u;
+          let side_s = 1.0 - 2.0 * float(c_id % 2u);
+          let k      = float(c_id / 2u) / 13.0;
+          let taper  = 1.0 - 0.82 * k;
+          let horn_x = side_s * (0.72 + k * 2.45 + sin(k * 3.14159) * 0.42);
+          let horn_y = 0.65 + k * 2.20 + sin(k * 2.5) * 0.32;
+          let horn_z = -0.35 - k * 4.20;
+
+          let h_w    = 0.20 * taper + 0.035;
+          let h_h    = 0.18 * taper + 0.035;
+          let h_l    = 0.44 * (0.65 + 0.35 * taper);
+          let p_b    = rot_y(rot_x(vec3(cube.x * h_w, cube.y * h_h, cube.z * h_l), 0.42), side_s * -0.45);
+          loc        = vec3(horn_x + p_b.x, horn_y + p_b.y, horn_z + p_b.z);
+          hot        = clamp(0.24 + k * 0.72 + drive * 0.42, 0.0, 1.35);
+          h_hue      = fract(gold_hue - 0.04 + k * 0.07);
+          h_val      = 0.96;
+        } else {
+          // Oral singularity plasma core & twin glaring eyes (20 bodies)
+          let e_id = h_id - 92u;
+          if e_id < 2u {
+            let side_s = 1.0 - 2.0 * float(e_id);
+            let e_p    = vec3(cube.x * 0.14, cube.y * 0.10, cube.z * 0.44);
+            loc        = vec3(side_s * 0.92, 0.52, 1.05) + rot_y(e_p, side_s * -0.26);
+            hot        = 1.40;
+            h_hue      = fract(gold_hue + 0.04);
+            h_sat      = 0.55;
+            h_val      = 1.0;
+          } else {
+            let c_i  = float(e_id - 2u);
+            let c_n  = 18.0;
+            let phi  = c_i * 2.3999632;
+            let ys   = 1.0 - (c_i + 0.5) / c_n * 2.0;
+            let rs   = sqrt(max(1.0 - ys * ys, 0.0));
+            let sdir = vec3(cos(phi) * rs, ys, sin(phi) * rs);
+            let rad  = 0.42 + drive * 0.28;
+            let sp   = rot_y(rot_x(sdir * rad + cube * (0.15 + drive * 0.06), t * 3.1), t * 2.4);
+            loc      = vec3(0.0, 0.04, 1.10) + sp;
+            hot      = clamp(0.90 + drive * 0.50, 0.0, 1.40);
+            h_hue    = fract(gold_hue + 0.04 * sin(t * 4.0 + c_i));
+            h_sat    = 0.62;
+            h_val    = 1.0;
+          }
+        }
+
+        pos = p0 + rgt * loc.x + upv * loc.y + fwd * loc.z;
+        col = hsv_to_rgb(vec3(h_hue, h_sat, h_val));
+
+      } else {
+        // --- 1B. 112 Articulated Spine Segments with Rib-Wings & Dorsal Blades ---
+        let b_id   = body - head_n;
+        let per_s  = 14u;
+        let seg_i  = b_id / per_s;
+        let slot   = b_id % per_s;
+        let seg_n  = max(float((drag_end - head_n) / per_s), 1.0);
+        let u_s    = (float(seg_i) + 0.5) / seg_n;
+
+        // Parameter along the torus-knot trailing behind the head.
+        let a_s    = a_head - 0.11 - u_s * 2.85;
+        let da     = 0.015;
+        let slith  = sin(u_s * 16.0 - t * 5.2) * (0.42 + pulse * 0.30) * sin(u_s * 3.14159265);
+        let p_c    = vec3(
+          (r_maj + r_min * cos(3.0 * a_s)) * cos(2.0 * a_s),
+          r_min * sin(3.0 * a_s) * 1.15 + 2.4 + slith,
+          (r_maj + r_min * cos(3.0 * a_s)) * sin(2.0 * a_s)
+        );
+        let a_n    = a_s + da;
+        let p_n    = vec3(
+          (r_maj + r_min * cos(3.0 * a_n)) * cos(2.0 * a_n),
+          r_min * sin(3.0 * a_n) * 1.15 + 2.4 + sin((u_s - 0.005) * 16.0 - t * 5.2) * (0.42 + pulse * 0.30) * sin(u_s * 3.14159265),
+          (r_maj + r_min * cos(3.0 * a_n)) * sin(2.0 * a_n)
+        );
+
+        let fwd    = normalize(p_n - p_c);
+        let rgt0   = normalize(cross(fwd, vec3(0.0, 1.0, 0.0)) + vec3(0.0001, 0.0, 0.0));
+        let up0    = cross(rgt0, fwd);
+        let twist  = sin(a_s * 3.0 + t * 0.8) * 0.50 + u_s * 1.2 * sin(t * 0.4);
+        let rgt    = rgt0 * cos(twist) - up0 * sin(twist);
+        let upv    = rgt0 * sin(twist) + up0 * cos(twist);
+
+        // Muscular body taper: broad armored shoulders tapering to a spear-tip tail.
+        let env    = pow(1.0 - u_s * 0.86, 0.72) * (0.88 + 0.32 * sin(u_s * 3.14159265));
+
+        // Traveling plasma shockwave racing from head to tail on every beat!
+        let p_wave = pow(0.5 + 0.5 * sin(u_s * 18.84956 - beats * 6.2831853), 5.0);
+        let p_hot  = clamp(p_wave * (0.78 + drive * 0.65), 0.0, 1.35);
+
+        var loc   = vec3(0.0);
+        var s_hue = fract(hue + u_s * 0.07 - p_wave * 0.06);
+        var s_sat = 0.84;
+        var s_val = 0.76;
+
+        if slot < 2u {
+          // 0: Armored dorsal carapace, 1: Glowing inner plasma vertebra core
+          if slot == 0u {
+            let cw = (0.82 + 0.18 * p_wave) * env;
+            let ch = 0.44 * env;
+            let cl = 0.46 * (0.7 + 0.3 * env);
+            let tp = 0.90 - 0.26 * cube.y;
+            loc    = vec3(cube.x * cw * tp, 0.32 * env + cube.y * ch, cube.z * cl);
+            hot    = clamp(0.14 + p_hot * 0.65, 0.0, 1.25);
+          } else {
+            let cw = (0.46 + 0.14 * p_wave) * env;
+            let ch = (0.46 + 0.14 * p_wave) * env;
+            let cl = 0.38;
+            loc    = vec3(cube.x * cw, cube.y * ch, cube.z * cl);
+            hot    = clamp(0.58 + p_hot * 0.80 + drive * 0.25, 0.0, 1.35);
+            s_hue  = fract(gold_hue - p_wave * 0.05);
+            s_sat  = 0.76;
+            s_val  = 0.98;
+          }
+        } else if slot < 4u {
+          // 2..3: Twin ventral armored keel plates
+          let side_s = 1.0 - 2.0 * float(slot % 2u);
+          let kw     = 0.36 * env;
+          let kh     = 0.18 * env;
+          let kl     = 0.42;
+          let p_b    = rot_z(vec3(cube.x * kw, cube.y * kh, cube.z * kl), side_s * 0.42);
+          loc        = vec3(side_s * 0.46 * env + p_b.x, -0.46 * env + p_b.y, p_b.z);
+          hot        = clamp(0.12 + p_hot * 0.45, 0.0, 1.10);
+          s_hue      = fract(hue - 0.03 + u_s * 0.06);
+          s_val      = 0.70;
+        } else if slot < 8u {
+          // 4..7: Two tiers of sweeping articulated rib-wing armor blades per side
+          let r_slot = slot - 4u;
+          let side_s = 1.0 - 2.0 * float(r_slot % 2u);
+          let tier   = float(r_slot / 2u);
+
+          // Grand pinion flare near the upper torso (u_s ~ 0.12..0.32)
+          let wing_e = 1.0 + 1.85 * exp(-pow((u_s - 0.16) * 6.0, 2.0)) * (1.0 - tier * 0.42);
+          let span   = (1.28 - tier * 0.34) * env * wing_e * (1.0 + p_wave * 0.28 + pulse * 0.18);
+          let flare  = 0.38 - tier * 0.68 + (0.28 + pulse * 0.22) * sin(u_s * 12.0 - t * 3.8 + tier);
+          let tip_k  = cube.x * 0.5 + 0.5;
+          let taper  = 1.0 - 0.72 * tip_k;
+
+          let rw     = span * 0.5;
+          let rh     = 0.088 * env * taper + 0.02;
+          let rl     = 0.28 * env * taper + 0.04;
+          let raw    = vec3((cube.x + 1.0) * rw, cube.y * rh, cube.z * rl - tip_k * span * 0.50);
+          let rot    = rot_y(rot_z(vec3(raw.x * side_s, raw.y, raw.z), side_s * flare), side_s * -0.24);
+          loc        = vec3(side_s * 0.60 * env, (0.20 - tier * 0.40) * env, 0.0) + rot;
+          hot        = clamp(0.16 + tip_k * 0.46 + p_hot * 0.65, 0.0, 1.30);
+          s_hue      = fract(hue + 0.03 + tier * 0.04 + tip_k * p_wave * 0.45);
+          s_val      = 0.80 + tip_k * 0.16;
+        } else if slot < 10u {
+          // 8..9: Twin V-angled solar dorsal fin spines erecting on beat shockwaves!
+          let side_s = 1.0 - 2.0 * float(slot % 2u);
+          let tip_k  = cube.y * 0.5 + 0.5;
+          let taper  = 1.0 - 0.80 * tip_k;
+          let f_hgt  = (0.95 + 0.82 * p_wave + drive * 0.48) * env * (1.0 + 0.55 * sin(u_s * 3.14159265));
+          let f_wid  = 0.10 * env * taper + 0.02;
+          let f_len  = 0.28 * env * taper + 0.03;
+
+          let sweep  = -0.58 + p_wave * 0.35;
+          let raw    = vec3(cube.x * f_wid, (cube.y + 1.0) * 0.5 * f_hgt, cube.z * f_len);
+          let tilted = rot_z(rot_x(raw, sweep), side_s * (0.30 + p_wave * 0.16));
+          loc        = vec3(side_s * 0.22 * env, 0.56 * env, 0.0) + tilted;
+          hot        = clamp(0.32 + tip_k * 0.58 + p_hot * 0.78, 0.0, 1.35);
+          s_hue      = fract(gold_hue - tip_k * 0.06 + p_wave * 0.04);
+          s_val      = 0.96;
+        } else {
+          // 10..13: Four orbiting electromagnetic wake scales spiraling around the spine
+          let w_i   = float(slot - 10u);
+          let w_ang = w_i * 1.5707963 + u_s * 14.0 - t * 2.6;
+          let w_rad = (1.72 + 0.45 * p_wave + pulse * 0.25) * env;
+          let taper = 0.85 - 0.58 * abs(cube.z);
+          let sw    = 0.13 * env * taper + 0.025;
+          let sh    = 0.048 * env * taper + 0.015;
+          let sl    = 0.44 * (0.6 + 0.4 * env);
+          let s_b   = rot_z(vec3(cube.x * sw, cube.y * sh, cube.z * sl), w_ang);
+          loc       = vec3(cos(w_ang) * w_rad, sin(w_ang) * w_rad, 0.0) + s_b;
+          hot       = clamp(0.24 + p_hot * 0.85, 0.0, 1.35);
+          s_hue     = fract(hue + (gold_hue - hue) * step(0.5, fract(w_i * 0.5 + 0.25)));
+          s_val     = 0.88;
+        }
+
+        pos = p_c + rgt * loc.x + upv * loc.y + fwd * loc.z;
+        col = hsv_to_rgb(vec3(s_hue, s_sat, s_val));
+      }
+
+    } else if body < gate_end {
+      // =======================================================================
+      // 2. SIX CATHEDRAL ACCELERATOR GATE RINGS STRADDLING THE ORBIT
+      // =======================================================================
+      let g_id    = body - drag_end;
+      let g_tot   = gate_end - drag_end;
+      let n_gates = 6u;
+      var per_g   = g_tot / n_gates;
+      if per_g == 0u {
+        per_g = 1u;
+      }
+      var gate_i  = g_id / per_g;
+      if gate_i >= n_gates {
+        gate_i = n_gates - 1u;
+      }
+      let slot    = g_id % per_g;
+
+      let a_g     = (float(gate_i) + 0.35) * 6.2831853 / float(n_gates);
+      let da      = 0.015;
+      let g_cen   = vec3(
+        (r_maj + r_min * cos(3.0 * a_g)) * cos(2.0 * a_g),
+        r_min * sin(3.0 * a_g) * 1.15 + 2.4,
+        (r_maj + r_min * cos(3.0 * a_g)) * sin(2.0 * a_g)
+      );
+      let a_gn    = a_g + da;
+      let g_next  = vec3(
+        (r_maj + r_min * cos(3.0 * a_gn)) * cos(2.0 * a_gn),
+        r_min * sin(3.0 * a_gn) * 1.15 + 2.4,
+        (r_maj + r_min * cos(3.0 * a_gn)) * sin(2.0 * a_gn)
+      );
+      let g_fwd   = normalize(g_next - g_cen);
+      let g_rgt   = normalize(cross(g_fwd, vec3(0.0, 1.0, 0.0)) + vec3(0.0001, 0.0, 0.0));
+      let g_up    = cross(g_rgt, g_fwd);
+
+      // Resonance flare when the leviathan head passes through this gate!
+      let d_ang   = abs(sin((a_head - a_g) * 0.5));
+      let g_res   = exp(-d_ang * d_ang * 14.0);
+      let g_hit   = clamp(g_res * 1.15 + beat_hit * 0.28, 0.0, 1.35);
+
+      let ring_k  = slot % 3u;
+      let seg_i   = slot / 3u;
+      let seg_n   = max(float(per_g / 3u), 1.0);
+      let u_ang   = float(seg_i) / seg_n;
+      let r_sgn   = 1.0 - 2.0 * float(ring_k % 2u);
+      let ang     = u_ang * 6.2831853 + t * speed * (0.30 + float(ring_k) * 0.22) * r_sgn;
+      let ca      = cos(ang);
+      let sa      = sin(ang);
+      let r_dir   = g_rgt * ca + g_up * sa;
+      let t_dir   = -g_rgt * sa + g_up * ca;
+
+      let ripple  = pow(0.5 + 0.5 * sin(u_ang * 25.13274 - t * 4.5 * r_sgn), 4.0);
+
+      if ring_k == 0u {
+        // Heavy obsidian-steel octagonal outer stator frame
+        let rad   = (4.55 + g_res * 0.45) * coil;
+        let b_rad = 0.26 + 0.16 * step(0.5, fract(float(seg_i) * 0.25));
+        let b_tan = 0.27 * coil;
+        let b_dep = 0.44;
+        pos = g_cen + r_dir * (rad + cube.x * b_rad) + t_dir * (cube.y * b_tan) + g_fwd * (cube.z * b_dep);
+        hot = clamp(0.12 + g_hit * 0.78 + ripple * 0.24, 0.0, 1.30);
+        let gh = fract(hue - 0.02 + g_res * 0.52);
+        col = hsv_to_rgb(vec3(gh, 0.82 - g_res * 0.16, 0.72 + g_res * 0.24));
+      } else if ring_k == 1u {
+        // Counter-rotating inner plasma rail segments
+        let rad   = (3.72 + g_res * 0.30) * coil;
+        let b_rad = 0.13;
+        let b_tan = 0.22 * coil;
+        let b_dep = 0.22 + g_res * 0.18;
+        pos = g_cen + r_dir * (rad + cube.x * b_rad) + t_dir * (cube.y * b_tan) + g_fwd * (cube.z * b_dep);
+        hot = clamp(0.24 + g_hit * 0.90 + ripple * 0.42, 0.0, 1.35);
+        col = hsv_to_rgb(vec3(fract(hue + 0.04 + ripple * 0.48), 0.80, 0.86));
+      } else {
+        // Cantilevered inward accelerator teeth recoiling outward on passage
+        let rad   = (3.22 + g_res * 0.65) * coil;
+        let taper = 0.85 - 0.58 * (-cube.x);
+        let b_rad = (0.36 + g_res * 0.22) * coil;
+        let b_tan = 0.10 * taper;
+        let b_dep = 0.14 * taper;
+        pos = g_cen + r_dir * (rad + cube.x * b_rad) + t_dir * (cube.y * b_tan) + g_fwd * (cube.z * b_dep);
+        hot = clamp(0.32 + g_hit * 0.95 + drive * 0.22, 0.0, 1.35);
+        col = hsv_to_rgb(vec3(fract(gold_hue - g_res * 0.05), 0.78, 0.95));
+      }
+
+    } else if body < mono_end {
+      // =======================================================================
+      // 3. DISTANT FLOATING OBSIDIAN MEGALITH RING (OUTSIDE CAMERA CORRIDOR)
+      // =======================================================================
+      let m_id  = body - gate_end;
+      let rnd   = hash3(m_id * 37u + 13u);
+      let rnd2  = hash3(m_id * 97u + 41u);
+
+      // Strictly outside radius 30..56 so megaliths frame the skyline without
+      // ever clipping the chase camera corridor.
+      let orbit_a = rnd.x * 6.2831853 + t * speed * (0.03 + rnd.y * 0.05) * (1.0 - 2.0 * float(m_id % 2u));
+      let band_r  = (30.0 + rnd.z * 26.0) * coil;
+      let elev_y  = (rnd2.x - 0.38) * 24.0 + sin(t * 1.1 + rnd.x * 12.0) * (0.9 + quake * 0.8);
+
+      let cen_m   = vec3(cos(orbit_a) * band_r, elev_y, sin(orbit_a) * band_r);
+
+      // Monumental tapered obsidian obelisk shards
+      let taper   = 1.0 - 0.58 * abs(cube.y);
+      let m_wid   = (0.55 + rnd2.y * 0.85) * taper;
+      let m_dep   = (0.55 + rnd2.z * 0.80) * taper;
+      let m_hgt   = 2.6 + rnd.y * 5.2 + quake * 0.85;
+
+      let local_m = vec3(cube.x * m_wid, cube.y * m_hgt, cube.z * m_dep);
+      let spun    = rot_z(rot_y(rot_x(local_m, (rnd2.x - 0.5) * 0.45), orbit_a + t * 0.15), (rnd2.y - 0.5) * 0.35);
+
+      pos = cen_m + spun;
+
+      let tip_hot = smoothstep(0.45, 1.0, abs(cube.y));
+      let m_flash = pow(0.5 + 0.5 * sin(orbit_a * 4.0 - beats * 3.14159265 + rnd.z * 6.28), 5.0);
+      hot = clamp(0.08 + tip_hot * 0.42 + m_flash * 0.60 + drive * 0.18, 0.0, 1.20);
+      let m_hue = fract(hue - 0.05 + rnd.z * 0.08 + tip_hot * m_flash * 0.50);
+      col = hsv_to_rgb(vec3(m_hue, 0.82 - tip_hot * 0.15, 0.62 + tip_hot * 0.28));
+
+    } else {
+      // =======================================================================
+      // 4. ABYSSAL TECTONIC CRYSTAL CALDERA (27x27 HEX-STAGGERED PILLAR BASIN)
+      // =======================================================================
+      let f_id   = body - mono_end;
+      let grid_n = 27u;
+      let gx     = f_id % grid_n;
+      let gz     = (f_id / grid_n) % grid_n;
+
+      let stag   = float(gz % 2u) * 0.5;
+      let fx     = (float(gx) + stag - float(grid_n) * 0.5) * 2.45;
+      let fz     = (float(gz) - float(grid_n) * 0.5) * 2.15;
+
+      let d_cen  = sqrt(fx * fx + fz * fz);
+      let ang_xz = atan2(fz, fx);
+
+      // Deep central caldera amphitheater rising into outer canyon ridges + shockwaves
+      let shock   = sin(d_cen * 0.72 - beats * 6.2831853) * exp(-d_cen * 0.025);
+      let swirl   = sin(ang_xz * 3.0 + d_cen * 0.25 - t * 1.6 * speed) * 0.50;
+      let basin   = -6.5 * exp(-d_cen * d_cen * 0.0055);
+      let lift    = (shock * (1.75 + quake * 1.45) + swirl * 0.85) * (0.55 + 0.45 * quake);
+
+      let crown   = 1.0 - 0.24 * (cube.y * 0.5 + 0.5);
+      let p_wid   = 0.82 * crown;
+      let p_dep   = 0.82 * crown;
+      let half_h  = 4.6 + max(lift, -2.5) * 0.55;
+
+      let base_y  = -19.2 + basin + lift * 0.55;
+      pos = vec3(fx + cube.x * p_wid, base_y + (cube.y + 1.0) * half_h, fz + cube.z * p_dep);
+
+      let crest   = clamp((shock + swirl * 0.5 + 0.8) * 0.55, 0.0, 1.0);
+      let top_k   = smoothstep(0.55, 1.0, cube.y);
+      hot = clamp(0.06 + top_k * (0.24 + crest * 0.68) + drive * 0.18 * top_k, 0.0, 1.25);
+      let f_hue = fract(hue - 0.06 + d_cen * 0.005 + top_k * crest * 0.50);
+      col = hsv_to_rgb(vec3(f_hue, 0.84 - top_k * crest * 0.18, 0.52 + top_k * 0.34));
+    }
+
+    position = pos;
+    tint     = col;
+    size     = hot;
+  }
+}

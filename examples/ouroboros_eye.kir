@@ -1,0 +1,82 @@
+// Dynamic orbital-pursuit camera for `ouroboros_titan`.
+//
+// Tracks the leviathan's (2,3) torus-knot trajectory inside the clear corridor
+// between the dragon's outer coils and the distant obsidian megalith ring,
+// sweeping smoothly from dramatic front-quarter hero framing of the roaring
+// dragon head to soaring flank shots above the abyssal crystal caldera.
+//
+//     cargo run -p karakuri-cli -- --take-in examples/ouroboros_titan.kset
+//     cargo run -p karakuri-cli -- --load-set ouroboros_titan
+
+proc ouroboros_eye {
+  kind L3
+
+  // Orbital swimming speed; matches `ouroboros_titan`.
+  param speed : float [0.0, 2.5] = 1.0
+
+  // Orbit radius scale; matches `ouroboros_titan`.
+  param coil  : float [0.5, 1.6] = 1.0
+
+  // Distance scale from the leviathan's focal arc.
+  param range : float [0.6, 1.8] = 1.0
+
+  // Roll banking intensity for kinetic weight.
+  param bank  : float [0.0, 1.6] = 1.0
+
+  // Wide-angle vertical field of view in radians for monumental parallax.
+  param lens  : float [0.65, 1.55] = 1.00
+
+  camera {
+    let a_head = t * speed * 0.42;
+    let r_maj  = 11.2 * coil;
+    let r_min  = 4.0 * coil;
+
+    let p_head = vec3(
+      (r_maj + r_min * cos(3.0 * a_head)) * cos(2.0 * a_head),
+      r_min * sin(3.0 * a_head) * 1.15 + 2.4,
+      (r_maj + r_min * cos(3.0 * a_head)) * sin(2.0 * a_head)
+    );
+    let a_n = a_head + 0.018;
+    let p_n = vec3(
+      (r_maj + r_min * cos(3.0 * a_n)) * cos(2.0 * a_n),
+      r_min * sin(3.0 * a_n) * 1.15 + 2.4,
+      (r_maj + r_min * cos(3.0 * a_n)) * sin(2.0 * a_n)
+    );
+    let fwd = normalize(p_n - p_head);
+    let rgt = normalize(cross(fwd, vec3(0.0, 1.0, 0.0)) + vec3(0.0001, 0.0, 0.0));
+
+    // Mid-torso anchor so the camera captures both the roaring head and the
+    // sweeping rib-wing body coiling through the accelerator gates.
+    let a_mid = a_head - 0.58;
+    let p_mid = vec3(
+      (r_maj + r_min * cos(3.0 * a_mid)) * cos(2.0 * a_mid),
+      r_min * sin(3.0 * a_mid) * 1.15 + 2.4,
+      (r_maj + r_min * cos(3.0 * a_mid)) * sin(2.0 * a_mid)
+    );
+
+    let out_xz = normalize(vec3(p_head.x, 0.0, p_head.z) + vec3(0.0001, 0.0, 0.0));
+
+    // Smooth cinematic sweep staying safely inside the clear flight corridor.
+    let phase   = t * 0.22;
+    let fwd_off = (7.8 + 2.8 * cos(phase)) * range;
+    let lat_off = (5.8 * sin(phase * 0.80) + 2.8) * range;
+    let out_off = (4.8 + 1.8 * sin(phase * 0.55)) * range;
+    let elev    = (0.2 + 2.8 * sin(phase * 0.68 + 0.3)) * range;
+
+    let p_eye = p_head + fwd * fwd_off + rgt * lat_off + out_xz * out_off + vec3(0.0, elev, 0.0);
+    let p_aim = mix(p_head + fwd * 0.6, p_mid, vec3(0.35));
+
+    let view_f = normalize(p_aim - p_eye);
+    let view_r = normalize(cross(view_f, vec3(0.0, 1.0, 0.0)) + vec3(0.0001, 0.0, 0.0));
+    let view_u = cross(view_r, view_f);
+
+    let roll = (0.14 * sin(phase * 0.80) + 0.06 * cos(t * 0.42)) * bank;
+
+    eye    = p_eye;
+    target = p_aim;
+    up     = view_u * cos(roll) + view_r * sin(roll);
+    fov_y  = lens;
+    near   = 0.20;
+    far    = 175.0;
+  }
+}

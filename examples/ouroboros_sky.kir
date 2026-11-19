@@ -1,0 +1,111 @@
+// Celestial wormhole accretion disc, aurora nebula, and starfield backdrop for
+// `ouroboros_titan`.
+//
+// Fullscreen `L4` pass (`blend additive`, no `vertex` block): executes only on
+// unoccluded far-plane sky pixels (`depth == 1.0`) behind the opaque 3D
+// leviathan, accelerator gates, and abyssal crystal sea.
+//
+//     cargo run -p karakuri-cli -- --take-in examples/ouroboros_titan.kset
+//     cargo run -p karakuri-cli -- --load-set ouroboros_titan
+
+proc ouroboros_sky {
+  kind  L4
+  blend additive
+
+  // Overall sky intensity.
+  param level : float [0.0, 3.0] = 1.0
+
+  // Transient accretion flare boost; bind to onset or energy.
+  param flare : float [0.0, 2.5] = 0.65
+
+  // Primary atmospheric hue [0, 1].
+  param hue   : float [0.0, 1.0] = 0.56
+
+  fragment {
+    let d       = normalize(ray);
+    let sun_dir = normalize(vec3(0.0, 0.48, -0.88));
+
+    let sun_rgt = normalize(cross(sun_dir, vec3(0.0, 1.0, 0.0)));
+    let sun_up  = cross(sun_rgt, sun_dir);
+    let forward = max(dot(d, sun_dir), 0.0);
+    let p       = vec2(dot(d, sun_rgt), dot(d, sun_up));
+    let ang_r   = acos(clamp(dot(d, sun_dir), -1.0, 1.0));
+
+    let beat_hit = pow(1.0 - fract(beats), 3.2);
+    let boost    = 1.0 + flare * 0.45 + beat_hit * 0.42;
+
+    // 1. Deep abyssal nebula gradient & fbm plasma aurora curtains.
+    let horizon = exp(-abs(d.y + 0.04) * 3.8);
+    let neb_n   = fbm(d * 3.2 + vec3(t * 0.03, 0.0, -t * 0.04), 3) * 0.5 + 0.5;
+    let sky_col = hsv_to_rgb(vec3(fract(hue + 0.05), 0.82, 0.035 + 0.090 * horizon))
+                + hsv_to_rgb(vec3(fract(hue - 0.14 + neb_n * 0.16), 0.80, 0.12 * pow(neb_n, 2.1) * (0.45 + 0.55 * horizon)));
+
+    // 2. Supermassive Singularity Core + Blazing Accretion Halo.
+    let core_r   = 0.13;
+    let in_hole  = 1.0 - smoothstep(core_r - 0.004, core_r + 0.004, ang_r);
+    let rim_d    = abs(ang_r - core_r);
+    let photon   = (exp(-rim_d * 58.0) * 1.55 + exp(-max(ang_r - core_r, 0.0) * 7.5) * 0.40)
+                 * step(0.0, dot(d, sun_dir));
+
+    let cor_col  = hsv_to_rgb(vec3(fract(hue + 0.45), 0.74, 1.0)) * photon * boost
+                 + vec3(1.0, 0.90, 0.76) * exp(-rim_d * 75.0) * 0.65 * boost;
+
+    // 3. Tilted Swirled Accretion Disc bisecting the singularity.
+    let disc_n   = normalize(sun_up * 0.82 + sun_rgt * 0.48 + sun_dir * 0.30);
+    let denom    = dot(d, disc_n);
+    var disc_col = vec3(0.0);
+    if abs(denom) > 0.02 && dot(d, sun_dir) > 0.15 {
+      let plane_t = dot(sun_dir, disc_n) / denom;
+      if plane_t > 0.0 {
+        let hit_p  = d * plane_t - sun_dir;
+        let r_dist = length(hit_p);
+        let in_rng = smoothstep(0.16, 0.21, r_dist) * (1.0 - smoothstep(0.42, 0.54, r_dist));
+        let d_ang  = atan2(dot(hit_p, sun_rgt), dot(hit_p, sun_up));
+        let spiral = 0.55 + 0.45 * sin(r_dist * 175.0 - d_ang * 4.0 - t * 2.6);
+        let radial = exp(-(r_dist - 0.16) * 4.5);
+        var occ = 1.0;
+        if plane_t > 1.0 {
+          occ = 1.0 - in_hole;
+        }
+        let d_hue = fract(hue + 0.50 - (r_dist - 0.16) * 0.55);
+        disc_col  = hsv_to_rgb(vec3(d_hue, 0.72, 0.95)) * in_rng * spiral * (0.35 + 0.85 * radial) * occ * 0.85 * boost;
+      }
+    }
+
+    // 4. Radial God-Rays & Beat Shock-Rings streaming outward.
+    let phi      = atan2(p.y, p.x);
+    let rays     = pow(0.5 + 0.5 * sin(phi * 12.0 + sin(phi * 4.0 + t * 0.35) * 1.4), 4.0);
+    let god_rays = rays * exp(-ang_r * 3.0) * (1.0 - in_hole * 0.9) * 0.24 * boost;
+
+    let bt_frac  = fract(beats * 0.5);
+    let shock_r  = core_r + bt_frac * 0.85;
+    let shock    = exp(-abs(ang_r - shock_r) * 34.0) * (1.0 - bt_frac) * 0.40 * forward;
+    let ray_col  = hsv_to_rgb(vec3(fract(hue + 0.44), 0.68, 1.0)) * god_rays
+                 + hsv_to_rgb(vec3(hue, 0.80, 1.0)) * shock;
+
+    // 5. Crisp cube-mapped procedural starfield (occluded by singularity).
+    let ad = abs(d);
+    var fc = d.yz / max(ad.x, 0.0001);
+    var fi = 0u;
+    if ad.y >= ad.x && ad.y >= ad.z {
+      fc = d.zx / max(ad.y, 0.0001);
+      fi = 1u;
+    }
+    if ad.z >= ad.x && ad.z >= ad.y {
+      fc = d.xy / max(ad.z, 0.0001);
+      fi = 2u;
+    }
+    let grid  = (fc * 0.5 + vec2(0.5)) * 88.0;
+    let cell  = floor(grid);
+    let skey  = (uint(cell.x) * 977u + uint(cell.y)) * 5u + fi;
+    let srnd  = hash3(skey);
+    let sdist = length(grid - cell - (vec2(0.2) + srnd.xy * 0.6));
+    let star  = (1.0 - smoothstep(0.04, 0.10, sdist)) * step(0.66, hash1(skey + 3u)) * srnd.z * srnd.z;
+    let stars = vec3(0.76, 0.88, 1.0) * star * 0.78 * (1.0 - in_hole);
+
+    let bg   = sky_col * (1.0 - in_hole * 0.94) + vec3(0.004, 0.005, 0.015) * in_hole;
+    let full = (bg + stars + cor_col + disc_col + ray_col) * level;
+
+    color = vec4(full, 1.0);
+  }
+}
