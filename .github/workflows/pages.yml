@@ -15,10 +15,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build-and-deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  build:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -32,7 +29,6 @@ jobs:
       - name: Cache Cargo and Rust artifacts
         uses: Swatinem/rust-cache@v2
 
-
       - name: Cache Trunk tools (wasm-bindgen, wasm-opt)
         uses: actions/cache@v4
         with:
@@ -41,7 +37,6 @@ jobs:
           key: ${{ runner.os }}-trunk-tools-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             ${{ runner.os }}-trunk-tools-
-
 
       - name: Download Trunk binary
         run: |
@@ -64,6 +59,13 @@ jobs:
         with:
           path: dist
 
+  deploy:
+    needs: build
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
