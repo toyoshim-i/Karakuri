@@ -1,0 +1,123 @@
+// Cinematic iridescent fluid-opal & prism glass renderer for all 24 faces of
+// `tesseract_glyph`.
+//
+// Uses `blend weighted` (Order-Independent Transparency) with view-dependent
+// Fresnel crystal glass physics so faces viewed head-on open like clear liquid
+// portals revealing the turning 4D interior, while grazing faces gleam with
+// pearlescent gold, teal, and rose-violet specular highlights.
+//
+// Every single one of the 24 square faces displays the exact same mysterious
+// domain-warped fluid-marble texture:
+//   - Two-stage trigonometric domain warping creating living liquid-opal /
+//     malachite interference ribbons that flow identically across all 24 faces
+//   - Delicate champagne-gold hairline bevels & recessed diamond filigree
+//   - Soft luminous lotus-singularity bloom at the center of each face
+//   - Dual studio-grade lighting + Fresnel iridescence + 4D W-depth modulation
+//
+//     cargo run -p karakuri-cli -- --take-in examples/tesseract_glyph.kset
+//     cargo run -p karakuri-cli -- --load-set tesseract_glyph
+
+proc tesseract_atlas {
+  kind  L4
+  blend weighted
+
+  consumes position, uv, size, tint
+
+  // Overall luminance of the pearlescent veins and hairline prism edges.
+  param glow     : float [0.2, 4.0] = 1.15
+
+  // Base translucency of the liquid-crystal glass interior.
+  param opacity  : float [0.05, 0.90] = 0.24
+
+  // Iridescent phase shift [0, 1] across the pearl/teal/gold/rose spectrum.
+  param hue      : float [0.0, 1.0] = 0.0
+
+  // Flow speed of the living fluid-marble interference inside each face.
+  param flow     : float [-2.0, 2.0] = 0.55
+
+  // Master exposure multiplier.
+  param exposure : float [0.2, 3.0] = 0.95
+
+  vertex {
+    clip       = camera * vec4(position, 1.0);
+    point_rate = 1.0;
+  }
+
+  fragment {
+    // Recover world-space camera position for true Fresnel glass & specular glint.
+    let c0 = camera * vec4(1.0, 0.0, 0.0, 0.0);
+    let c1 = camera * vec4(0.0, 1.0, 0.0, 0.0);
+    let c2 = camera * vec4(0.0, 0.0, 1.0, 0.0);
+    let c3 = camera * vec4(0.0, 0.0, 0.0, 1.0);
+    let r0 = vec3(c0.x, c1.x, c2.x);
+    let r1 = vec3(c0.y, c1.y, c2.y);
+    let r3 = vec3(c0.w, c1.w, c2.w);
+    let k13 = cross(r1, r3);
+    let eye_at = -(c3.x * k13 + c3.y * cross(r3, r0) + c3.w * cross(r0, r1)) / dot(r0, k13);
+
+    let v = normalize(eye_at - position);
+    var n = flat_normal(position);
+    if dot(n, v) < 0.0 {
+      n = -n;
+    }
+
+    let ndv     = max(dot(n, v), 0.0);
+    let nv1     = 1.0 - ndv;
+    let fresnel = nv1 * nv1 * nv1;
+
+    // Dual cinematic studio lights: warm champagne key + cool glacial rim.
+    let l_key   = vec3(0.42, 0.78, 0.46);
+    let h_key   = normalize(l_key + v);
+    let sp0     = max(dot(n, h_key), 0.0);
+    let sp2     = sp0 * sp0;
+    let sp4     = sp2 * sp2;
+    let sp16    = sp4 * sp4 * sp4 * sp4;
+    let spec    = sp16 * sp16;
+
+    // --- Unified Mysterious Living Fluid-Opal Texture in `uv` in [-1, 1]^2 ---
+    let auv   = abs(uv);
+    let fw    = max(fwidth(uv), vec2(0.001));
+    let fws   = max(fw.x, fw.y);
+    let r2    = dot(uv, uv);
+    let tt    = t * flow;
+
+    // Two-stage symmetric domain warping: liquid oil-slick / pearl marble veins.
+    let p1    = uv * 2.6 + vec2(sin(uv.y * 3.2 + tt * 0.75), cos(uv.x * 3.2 - tt * 0.65)) * 0.72;
+    let wave  = sin(p1.x * 2.4 + p1.y * 2.1 + r2 * 2.8 - tt * 0.95);
+    let ridge = 1.0 - abs(wave);
+    let r_2   = ridge * ridge;
+    let vein  = r_2 * r_2 * r_2;
+
+    // Secondary delicate interference contour (gives depth & pearlescent shimmer).
+    let swirl = 0.5 + 0.5 * cos(p1.x * 3.6 - p1.y * 3.3 + tt * 0.7);
+    let veil  = swirl * max(1.0 - r2 * 0.85, 0.0);
+
+    // Crisp hairline crystal bevels & luminous central fluid-opal core.
+    let px_e  = (vec2(1.0) - auv) / fw;
+    let edge  = 1.0 - smoothstep(0.30, 1.15, min(px_e.x, px_e.y));
+    let core  = (1.0 / (1.0 + r2 * 22.0)) * (0.55 + 0.45 * swirl);
+
+    // Pearlescent film-interference palette driven by swirl, Fresnel & 4D W-depth.
+    let ph    = hue * 6.2831853 + swirl * 2.10 + (1.0 - size) * 1.45 + fresnel * 1.65;
+    let cp    = cos(ph);
+    let sp    = sin(ph);
+    let pearl = vec3(0.46 + 0.48 * cp, 0.48 + 0.44 * sp, 0.64 - 0.36 * cp);
+    let c_gold = vec3(1.0, 0.80, 0.46);
+
+    // Combine deep translucent midnight-sapphire body, luminous fluid-opal
+    // veins, grazing pearlescent Fresnel, hairline gold bevels & crystal glints.
+    let col = vec3(0.010, 0.025, 0.068)
+            + pearl  * (veil * 0.28 + fresnel * 0.44 + vein * 0.96 + core * 0.48) * glow
+            + c_gold * (edge * 0.88 + core * 0.38 + spec * 1.95) * glow;
+
+    // View-dependent glass opacity: head-on faces stay crystal-clear so the
+    // inside-out 4D cells shine through cleanly, while edges & veins catch light.
+    let alpha = clamp(
+      opacity * (0.24 + 0.42 * size) + fresnel * 0.38 + vein * 0.32 + edge * 0.58 + spec * 0.38,
+      0.03,
+      0.92
+    );
+
+    color = vec4(col * exposure, alpha);
+  }
+}

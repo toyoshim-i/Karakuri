@@ -1,0 +1,84 @@
+// Atmospheric sanctuary backdrop for `tesseract_glyph`.
+//
+// Fullscreen `L4` pass (`blend additive`): stages the floating 4D hypercube in
+// a serene cinematic environment with soft vertical aurora light curtains, a
+// warm-cool twilight horizon mist, shimmering mirror-water ripples below the
+// horizon reflecting the tesseract's glow, and delicate distant stars.
+//
+//     cargo run -p karakuri-cli -- --take-in examples/tesseract_glyph.kset
+//     cargo run -p karakuri-cli -- --load-set tesseract_glyph
+
+proc tesseract_void {
+  kind  L4
+  blend additive
+
+  // Overall atmospheric backdrop intensity.
+  param level : float [0.0, 2.5] = 1.0
+
+  // Subtle chromatic shift [0, 1]; complements `tesseract_atlas`.
+  param hue   : float [0.0, 1.0] = 0.0
+
+  fragment {
+    let d    = normalize(ray);
+    let to_c = normalize(-eye);
+    let cen  = max(dot(d, to_c), 0.0);
+
+    // 1. Deep nocturnal twilight sky gradient & restrained horizon mist.
+    let hor_k = exp(-abs(d.y + 0.06) * 8.5);
+    let sky_t = clamp(d.y * 0.5 + 0.5, 0.0, 1.0);
+    let base  = mix(vec3(0.002, 0.004, 0.010), vec3(0.005, 0.010, 0.024), vec3(sky_t))
+              + vec3(0.024, 0.048, 0.088) * hor_k * 0.48;
+
+    // 2. Soft volumetric aurora light curtains & halo behind the tesseract.
+    let n_curt = fbm(vec3(d.x * 3.8, d.y * 1.4 - t * 0.03, d.z * 3.8 + t * 0.02), 3) * 0.5 + 0.5;
+    let curt   = pow(n_curt, 2.5) * exp(-abs(d.y - 0.14) * 3.6) * smoothstep(-0.10, 0.08, d.y);
+    let halo   = pow(cen, 6.0) * 0.09 + pow(cen, 22.0) * 0.14;
+
+    let c_teal = hsv_to_rgb(vec3(fract(0.55 + hue), 0.72, 1.0));
+    let c_gold = hsv_to_rgb(vec3(fract(0.10 + hue), 0.65, 1.0));
+    let c_rose = hsv_to_rgb(vec3(fract(0.84 + hue), 0.62, 1.0));
+
+    let atmos  = c_teal * (curt * 0.18 + halo * 0.42)
+               + c_gold * (hor_k * 0.06 + pow(cen, 14.0) * 0.12)
+               + c_rose * (curt * pow(cen, 3.0) * 0.14);
+
+    // 3. Dark Mirror-Water Plane below the horizon reflecting the tesseract!
+    var water = vec3(0.0);
+    if d.y < -0.02 {
+      let wt    = (-3.6 - eye.y) / d.y;
+      if wt > 0.0 && wt < 95.0 {
+        let wp    = eye + d * wt;
+        let wr    = length(wp.xz);
+        let rip1  = sin(wr * 2.8 - t * 1.4) * 0.5 + 0.5;
+        let rip2  = sin(wp.x * 1.7 + wp.z * 2.1 + t * 0.9) * 0.5 + 0.5;
+        let shim  = pow(rip1 * 0.6 + rip2 * 0.4, 4.0);
+        let pool  = exp(-wr * wr * 0.022);
+        let fade  = exp(-wt * 0.038) * smoothstep(-0.02, -0.10, d.y);
+        water     = (c_teal * (0.10 + 0.24 * shim) + c_gold * (0.24 * shim + 0.08)) * pool * fade
+                  + vec3(0.006, 0.014, 0.028) * shim * fade * 0.35;
+      }
+    }
+
+    // 4. Delicate high-altitude stars above the mist.
+    let ad = abs(d);
+    var fc = d.yz / max(ad.x, 0.0001);
+    var fi = 0u;
+    if ad.y >= ad.x && ad.y >= ad.z {
+      fc = d.zx / max(ad.y, 0.0001);
+      fi = 1u;
+    }
+    if ad.z >= ad.x && ad.z >= ad.y {
+      fc = d.xy / max(ad.z, 0.0001);
+      fi = 2u;
+    }
+    let grid  = (fc * 0.5 + vec2(0.5)) * 96.0;
+    let cell  = floor(grid);
+    let skey  = (uint(cell.x) * 977u + uint(cell.y)) * 5u + fi;
+    let srnd  = hash3(skey);
+    let sdist = length(grid - cell - (vec2(0.2) + srnd.xy * 0.6));
+    let star  = (1.0 - smoothstep(0.03, 0.085, sdist)) * step(0.76, hash1(skey + 3u)) * srnd.z * srnd.z;
+    let stars = vec3(0.82, 0.90, 1.0) * star * 0.48 * smoothstep(-0.02, 0.22, d.y);
+
+    color = vec4((base + atmos + water + stars) * level, 1.0);
+  }
+}

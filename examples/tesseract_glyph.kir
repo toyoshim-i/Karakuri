@@ -1,0 +1,151 @@
+// Tesseract Glyph: a monumental 4D hypercube (tesseract) floating above a
+// tranquil misty void, whose 24 square 2-faces are each subdivided into an
+// 8x8 quad mesh and mapped with identical [-1, 1]^2 texture coordinates,
+// undergoing slow, sculptural 4D double rotation and 4D->3D perspective
+// projection.
+//
+// Geometry budget:
+//   24 square 2-faces * 64 quads (8x8) * 2 triangles * 3 vertices = 9,216
+//   vertices (3,072 triangles). Subdividing each 2-face ensures nonlinear 4D
+//   perspective foreshortening stays smooth across every face interior without
+//   diagonal affine-interpolation warping.
+//
+//     cargo run -p karakuri-cli -- --take-in examples/tesseract_glyph.kset
+//     cargo run -p karakuri-cli -- --load-set tesseract_glyph
+
+proc tesseract_glyph {
+  kind     L1
+  topology triangles
+  capacity [9216, 9216] = 9216   // 24 faces * 8x8 quads * 6 vertices
+
+  // Master 4D rotation speed (slow and contemplative by default).
+  param speed  : float [-2.0, 2.0] = 0.48
+
+  // 4D camera distance along the W axis (smaller = stronger 4D perspective).
+  param depth4 : float [2.1, 5.5] = 2.95
+
+  // Overall projected 3D scale of the tesseract.
+  param scale  : float [0.5, 2.5] = 1.45
+
+  // Subtle 4D breathing / rotation surge; bind to onset.
+  param pulse  : float [0.0, 2.0] = 0.35
+
+  // Subtle 4D twist harmonic across the W planes; bind to energy.
+  param warp   : float [0.0, 1.5] = 0.20
+
+  emit position, uv, size, tint
+
+  element {
+    // 384 vertices per 2-face = 64 quads (8x8) * 6 vertices per quad.
+    let face_id = (seed / 384u) % 24u;
+    let in_face = seed % 384u;
+    let quad_id = in_face / 6u;
+    let q_vert  = in_face % 6u;
+
+    let gx = quad_id % 8u;
+    let gy = quad_id / 8u;
+
+    var ox = 0u;
+    var oy = 0u;
+    if q_vert == 1u || q_vert == 2u || q_vert == 4u {
+      ox = 1u;
+    }
+    if q_vert == 2u || q_vert == 4u || q_vert == 5u {
+      oy = 1u;
+    }
+
+    // Uniform [-1, 1]^2 coordinates identical on all 24 square faces.
+    let u = (float(gx + ox) / 8.0) * 2.0 - 1.0;
+    let v = (float(gy + oy) / 8.0) * 2.0 - 1.0;
+    uv = vec2(u, v);
+
+    // Enumerate the 24 2-faces of the tesseract.
+    let pair = face_id / 4u;
+    let sgn  = face_id % 4u;
+    let s0   = float(sgn % 2u) * 2.0 - 1.0;
+    let s1   = float(sgn / 2u) * 2.0 - 1.0;
+
+    var x = 0.0;
+    var y = 0.0;
+    var z = 0.0;
+    var w = 0.0;
+
+    if pair == 0u {
+      x = u;  y = v;  z = s0; w = s1;
+    } else if pair == 1u {
+      x = u;  y = s0; z = v;  w = s1;
+    } else if pair == 2u {
+      x = u;  y = s0; z = s1; w = v;
+    } else if pair == 3u {
+      x = s0; y = u;  z = v;  w = s1;
+    } else if pair == 4u {
+      x = s0; y = u;  z = s1; w = v;
+    } else {
+      x = s0; y = s1; z = u;  w = v;
+    }
+
+    // Gentle organic breathing along the 4D hyper-radius.
+    let beat_hit = pow(1.0 - fract(beats), 3.2);
+    let breath   = 1.0 + (beat_hit * 0.035 + pulse * 0.03) * (1.0 - 0.12 * (u * u + v * v));
+    x = x * breath;
+    y = y * breath;
+    z = z * breath;
+    w = w * breath;
+
+    // Graceful 4D Clifford / double rotations across orthogonal planes.
+    let tt   = t * speed;
+    let a_xw = tt * 0.54 + pulse * 0.08 * sin(tt * 0.7);
+    let a_yz = tt * 0.34;
+    let a_yw = tt * 0.27 + sin(tt * 0.21) * 0.42 * (0.6 + warp * 0.4);
+    let a_xz = tt * 0.19;
+    let a_zw = sin(tt * 0.29) * 0.38 + cos(tt * 0.16) * 0.22 * warp;
+
+    // 1. XW rotation
+    let c1 = cos(a_xw);
+    let s_1 = sin(a_xw);
+    let x1 = x * c1 - w * s_1;
+    let w1 = x * s_1 + w * c1;
+    x = x1;
+    w = w1;
+
+    // 2. YZ rotation
+    let c2 = cos(a_yz);
+    let s_2 = sin(a_yz);
+    let y2 = y * c2 - z * s_2;
+    let z2 = y * s_2 + z * c2;
+    y = y2;
+    z = z2;
+
+    // 3. YW rotation
+    let c3 = cos(a_yw);
+    let s_3 = sin(a_yw);
+    let y3 = y * c3 - w * s_3;
+    let w3 = y * s_3 + w * c3;
+    y = y3;
+    w = w3;
+
+    // 4. XZ rotation
+    let c4 = cos(a_xz);
+    let s_4 = sin(a_xz);
+    let x4 = x * c4 - z * s_4;
+    let z4 = x * s_4 + z * c4;
+    x = x4;
+    z = z4;
+
+    // 5. ZW rotation
+    let c5 = cos(a_zw);
+    let s_5 = sin(a_zw);
+    let z5 = z * c5 - w * s_5;
+    let w5 = z * s_5 + w * c5;
+    z = z5;
+    w = w5;
+
+    // 4D -> 3D perspective projection, elevated slightly above the horizon sea.
+    let w_proj = (depth4 * 0.88) / max(depth4 - w, 0.55);
+    position   = vec3(x, y, z) * (w_proj * scale) + vec3(0.0, 0.35 + 0.18 * sin(t * 0.42), 0.0);
+
+    // Normalized 4D W-depth in [0, 1] (nearer in W -> 1.0).
+    size = clamp((w + 2.0) * 0.25, 0.0, 1.0);
+    tint = vec3(1.0, 1.0, 1.0);
+  }
+}
