@@ -1,0 +1,77 @@
+// Pure 4D-lit fluid-opal prism renderer for `tesseract_lit4d`.
+//
+// Performs ZERO 3D surface-normal lighting: all diffuse, specular, and
+// inverse-cube point-light shading (`tint`) and Fresnel grazing (`size`) were
+// computed in 4D Euclidean space before 4D->3D projection. This lets you
+// directly observe true 4D illumination: faces that look flat or parallel in
+// 3D brighten, dim, and flash independently as their 4D hyperplane normals
+// rotate through the W axis and as the 4D point light sweeps past them in W.
+//
+//     cargo run -p karakuri-cli -- --take-in examples/tesseract_lit4d.kset
+//     cargo run -p karakuri-cli -- --load-set tesseract_lit4d
+
+proc tesseract_shade4d {
+  kind  L4
+  blend weighted
+
+  consumes position, uv, size, tint
+
+  // Brightness of the mysterious fluid-opal veins driven by 4D light.
+  param glow     : float [0.2, 4.0] = 1.20
+
+  // Base translucency of the 4D-lit crystal cells.
+  param opacity  : float [0.05, 0.90] = 0.28
+
+  // Flow speed of the living fluid-marble interference inside each face.
+  param flow     : float [-2.0, 2.0] = 0.55
+
+  // Master exposure multiplier.
+  param exposure : float [0.2, 3.0] = 1.05
+
+  vertex {
+    clip       = camera * vec4(position, 1.0);
+    point_rate = 1.0;
+  }
+
+  fragment {
+    // Identical mysterious domain-warped fluid-opal texture in `uv` in [-1, 1]^2.
+    let auv   = abs(uv);
+    let fw    = max(fwidth(uv), vec2(0.001));
+    let r2    = dot(uv, uv);
+    let tt    = t * flow;
+
+    let p1    = uv * 2.6 + vec2(sin(uv.y * 3.2 + tt * 0.75), cos(uv.x * 3.2 - tt * 0.65)) * 0.72;
+    let wave  = sin(p1.x * 2.4 + p1.y * 2.1 + r2 * 2.8 - tt * 0.95);
+    let ridge = 1.0 - abs(wave);
+    let r_2   = ridge * ridge;
+    let vein  = r_2 * r_2 * r_2;
+
+    let swirl = 0.5 + 0.5 * cos(p1.x * 3.6 - p1.y * 3.3 + tt * 0.7);
+    let veil  = swirl * max(1.0 - r2 * 0.85, 0.0);
+
+    // Hairline cell-face bevels & central iris glow.
+    let px_e  = (vec2(1.0) - auv) / fw;
+    let edge  = 1.0 - smoothstep(0.30, 1.15, min(px_e.x, px_e.y));
+    let core  = (1.0 / (1.0 + r2 * 22.0)) * (0.55 + 0.45 * swirl);
+
+    // `tint` carries the exact 4D lighting (gold +W key, cyan -W key, rose 1/r^3 4D point light).
+    // `size` carries the true 4D Fresnel grazing factor from the 4D W-view ray.
+    let fr4   = clamp(size, 0.0, 1.0);
+    let lit4  = tint;
+
+    // Modulate the mysterious fluid-opal surface purely by 4D illumination!
+    let col   = lit4 * (0.22 + 0.42 * veil + 0.78 * fr4 + (vein * 1.15 + core * 0.65) * glow)
+              + (lit4 * 0.65 + vec3(0.32, 0.36, 0.44)) * (edge * 0.85);
+
+    // Opacity also responds to 4D Fresnel & 4D light intensity: cells facing
+    // away in W turn dark glass while W-grazing & 4D-lit cells gleam vividly.
+    let luma  = clamp(dot(lit4, vec3(0.3, 0.5, 0.2)), 0.0, 1.5);
+    let alpha = clamp(
+      opacity * (0.30 + 0.55 * min(luma, 1.0)) + fr4 * 0.38 + vein * 0.28 + edge * 0.55,
+      0.04,
+      0.92
+    );
+
+    color = vec4(col * exposure, alpha);
+  }
+}

@@ -1,0 +1,10 @@
+{"t":"set","id":"tesseract_lit4d","v":1}
+{"t":"part","layer":"L1","path":"tesseract_lit4d.kir"}
+{"t":"part","layer":"L3","path":"tesseract_orbit.kir"}
+{"t":"part","layer":"L4","path":"tesseract_shade4d.kir"}
+{"t":"part","layer":"L4","index":1,"path":"tesseract_void.kir"}
+{"t":"part","layer":"L5","path":"bloom.kir"}
+{"t":"param","layer":"L5","key":"amount","value":0.42}
+{"t":"bind","layer":"L1","key":"pulse","signal":"onset","curve":"pow2","range":[0.20,1.65]}
+{"t":"bind","layer":"L1","key":"orbit4","signal":"energy","curve":"smooth","range":[0.75,1.85]}
+{"t":"bind","layer":"L4","index":0,"key":"glow","signal":"energy","curve":"smooth","range":[0.95,1.75]}

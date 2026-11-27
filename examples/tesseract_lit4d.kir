@@ -1,0 +1,214 @@
+// Tesseract Lit 4D: a true 4D-lit hypercube (tesseract) rendering all 8
+// three-dimensional cubic cells (48 square cell-faces, 6x6 subdivided each =
+// 10,368 vertices) with genuine 4D surface normals N4 in R^4, 4D view vectors,
+// 4D Blinn-Phong specular highlights, 4D Fresnel, and an orbiting 4D point
+// light with physical 4D inverse-cube (1 / r^3) falloff.
+//
+// Unlike 3D post-projection shading (`tesseract_glyph`), every lighting term
+// here is evaluated in 4D Euclidean space BEFORE 4D->3D projection:
+//   - Each of the 8 cubic 3-cells carries its own 4D outward hyperplane normal
+//     N4 in {+-ex, +-ey, +-ez, +-ew}, rotated identically with the geometry.
+//   - Two opposing 4D directional lights (+W warm gold, -W cool cyan-violet)
+//     illuminate cells according to their 4D orientation dot(N4, L4).
+//   - An orbiting 4D point light moves along a 4D circle including the W axis,
+//     attenuating as 1 / r^3 (the surface area of a 3-sphere S^3 grows as r^3):
+//     cells that appear adjacent in 3D projection light up independently as the
+//     light sweeps past their W coordinate.
+//
+//     cargo run -p karakuri-cli -- --take-in examples/tesseract_lit4d.kset
+//     cargo run -p karakuri-cli -- --load-set tesseract_lit4d
+
+proc tesseract_lit4d {
+  kind     L1
+  topology triangles
+  capacity [10368, 10368] = 10368   // 8 3-cells * 6 faces * 36 quads * 6 verts
+
+  // Master 4D rotation speed.
+  param speed  : float [-2.0, 2.0] = 0.48
+
+  // 4D camera distance along the W axis.
+  param depth4 : float [2.1, 5.5] = 2.95
+
+  // Overall projected 3D scale of the tesseract.
+  param scale  : float [0.5, 2.5] = 1.45
+
+  // Orbit speed of the 4D inverse-cube point light in the XW/YW planes.
+  param orbit4 : float [-3.0, 3.0] = 1.15
+
+  // 4D point-light flare & breathing surge; bind to onset.
+  param pulse  : float [0.0, 2.5] = 0.65
+
+  // Optional cell separation (< 1.0 splits the 8 3-cells to inspect individual 4D normals).
+  param inset  : float [0.80, 1.00] = 1.00
+
+  emit position, uv, size, tint
+
+  element {
+    // 48 cell-faces (8 cubic 3-cells * 6 square faces each), 6x6 quads per face.
+    // 36 quads * 6 vertices = 216 vertices per cell-face.
+    let cface   = (seed / 216u) % 48u;
+    let in_face = seed % 216u;
+    let quad_id = in_face / 6u;
+    let q_vert  = in_face % 6u;
+
+    let gx = quad_id % 6u;
+    let gy = quad_id / 6u;
+
+    var ox = 0u;
+    var oy = 0u;
+    if q_vert == 1u || q_vert == 2u || q_vert == 4u {
+      ox = 1u;
+    }
+    if q_vert == 2u || q_vert == 4u || q_vert == 5u {
+      oy = 1u;
+    }
+
+    // Identical [-1, 1]^2 face-local UV on every face of every 3-cell.
+    let u = (float(gx + ox) / 6.0) * 2.0 - 1.0;
+    let v = (float(gy + oy) / 6.0) * 2.0 - 1.0;
+    uv = vec2(u, v);
+
+    // Select one of the 8 cubic 3-cells (4 axes * 2 signs) and one of its 6 faces.
+    let cell_id  = cface / 6u;       // 0..7
+    let f_in_c   = cface % 6u;       // 0..5
+    let cell_ax  = cell_id / 2u;     // 0=X, 1=Y, 2=Z, 3=W
+    let cell_sgn = float(cell_id % 2u) * 2.0 - 1.0;
+
+    // Local 3D coordinates (a, b, c) on the boundary of the unit cube [-1, 1]^3,
+    // gently inset so adjacent 3-cells keep distinct 4D-lit faces.
+    let f_ax  = f_in_c / 2u;
+    let f_sgn = float(f_in_c % 2u) * 2.0 - 1.0;
+    var la = u * inset;
+    var lb = v * inset;
+    var lc = f_sgn * inset;
+    if f_ax == 0u {
+      la = f_sgn * inset; lb = u * inset; lc = v * inset;
+    } else if f_ax == 1u {
+      la = u * inset; lb = f_sgn * inset; lc = v * inset;
+    }
+
+    // Embed the 3-cell into R^4 and assign its exact 4D outward hyperplane normal N4.
+    var p4 = vec4(0.0);
+    var n4 = vec4(0.0);
+    if cell_ax == 0u {
+      p4 = vec4(cell_sgn, la, lb, lc);
+      n4 = vec4(cell_sgn, 0.0, 0.0, 0.0);
+    } else if cell_ax == 1u {
+      p4 = vec4(la, cell_sgn, lb, lc);
+      n4 = vec4(0.0, cell_sgn, 0.0, 0.0);
+    } else if cell_ax == 2u {
+      p4 = vec4(la, lb, cell_sgn, lc);
+      n4 = vec4(0.0, 0.0, cell_sgn, 0.0);
+    } else {
+      p4 = vec4(la, lb, lc, cell_sgn);
+      n4 = vec4(0.0, 0.0, 0.0, cell_sgn);
+    }
+
+    // Beat breathing along 4D hyper-radius.
+    let beat_hit = pow(1.0 - fract(beats), 3.2);
+    let breath   = 1.0 + (beat_hit * 0.03 + pulse * 0.025);
+    p4 = p4 * breath;
+
+    // Apply the exact same 4D orthogonal double rotations to BOTH `p4` and `n4`.
+    let tt   = t * speed;
+    let a_xw = tt * 0.54;
+    let a_yz = tt * 0.34;
+    let a_yw = tt * 0.27 + sin(tt * 0.21) * 0.42;
+    let a_xz = tt * 0.19;
+    let a_zw = sin(tt * 0.29) * 0.38;
+
+    // 1. XW plane rotation
+    let c1 = cos(a_xw); let s1 = sin(a_xw);
+    p4 = vec4(p4.x * c1 - p4.w * s1, p4.y, p4.z, p4.x * s1 + p4.w * c1);
+    n4 = vec4(n4.x * c1 - n4.w * s1, n4.y, n4.z, n4.x * s1 + n4.w * c1);
+
+    // 2. YZ plane rotation
+    let c2 = cos(a_yz); let s2 = sin(a_yz);
+    p4 = vec4(p4.x, p4.y * c2 - p4.z * s2, p4.y * s2 + p4.z * c2, p4.w);
+    n4 = vec4(n4.x, n4.y * c2 - n4.z * s2, n4.y * s2 + n4.z * c2, n4.w);
+
+    // 3. YW plane rotation
+    let c3 = cos(a_yw); let s3 = sin(a_yw);
+    p4 = vec4(p4.x, p4.y * c3 - p4.w * s3, p4.z, p4.y * s3 + p4.w * c3);
+    n4 = vec4(n4.x, n4.y * c3 - n4.w * s3, n4.z, n4.y * s3 + n4.w * c3);
+
+    // 4. XZ plane rotation
+    let c4 = cos(a_xz); let s4 = sin(a_xz);
+    p4 = vec4(p4.x * c4 - p4.z * s4, p4.y, p4.x * s4 + p4.z * c4, p4.w);
+    n4 = vec4(n4.x * c4 - n4.z * s4, n4.y, n4.x * s4 + n4.z * c4, n4.w);
+
+    // 5. ZW plane rotation
+    let c5 = cos(a_zw); let s5 = sin(a_zw);
+    p4 = vec4(p4.x, p4.y, p4.z * c5 - p4.w * s5, p4.z * s5 + p4.w * c5);
+    n4 = vec4(n4.x, n4.y, n4.z * c5 - n4.w * s5, n4.z * s5 + n4.w * c5);
+
+    n4 = normalize(n4);
+
+    // =========================================================================
+    // TRUE 4D LIGHTING IN R^4 (BEFORE 4D -> 3D PROJECTION)
+    // =========================================================================
+    // 4D view vector from 4D camera eye `(0, 0, 0, depth4)` to `p4`.
+    let v4   = normalize(vec4(0.0, 0.0, 0.0, depth4) - p4);
+    // Double-sided 4D normal so inner cells turning inside-out still receive light.
+    var nf4  = n4;
+    if dot(nf4, v4) < 0.0 {
+      nf4 = -nf4;
+    }
+
+    // 4D Fresnel: depends on angle to the 4D W-view ray, NOT 3D screen angle!
+    let ndv4 = clamp(dot(nf4, v4), 0.0, 1.0);
+    let nv4  = 1.0 - ndv4;
+    let fr4  = nv4 * nv4 * nv4;
+
+    // 1. Directional 4D Light A (+W golden solar key in R^4).
+    let l_posw = normalize(vec4(0.42, 0.52, 0.22, 0.71));
+    let diff_a = max(dot(nf4, l_posw), 0.0);
+    let h_a    = normalize(l_posw + v4);
+    let sp_a0  = max(dot(nf4, h_a), 0.0);
+    let sp_a2  = sp_a0 * sp_a0;
+    let sp_a4  = sp_a2 * sp_a2;
+    let spec_a = sp_a4 * sp_a4 * sp_a4 * sp_a4;
+
+    // 2. Directional 4D Light B (-W deep cyan-violet counter-key in R^4).
+    let l_negw = normalize(vec4(-0.35, -0.38, -0.25, -0.82));
+    let diff_b = max(dot(nf4, l_negw), 0.0);
+    let h_b    = normalize(l_negw + v4);
+    let sp_b0  = max(dot(nf4, h_b), 0.0);
+    let sp_b2  = sp_b0 * sp_b0;
+    let sp_b4  = sp_b2 * sp_b2;
+    let spec_b = sp_b4 * sp_b4 * sp_b4 * sp_b4;
+
+    // 3. Orbiting 4D Point Light sweeping through the W axis with physical
+    //    inverse-cube (1 / r^3) hyperspherical attenuation!
+    let lp_a   = t * orbit4;
+    let l_pt4  = vec4(cos(lp_a) * 1.95, sin(lp_a * 0.7) * 1.45, sin(lp_a) * 1.35, cos(lp_a * 1.3) * 2.15);
+    let to_lp  = l_pt4 - p4;
+    let d4     = length(to_lp);
+    let lp_dir = to_lp / max(d4, 0.001);
+    let att4   = 1.0 / (0.28 + d4 * d4 * d4 * 0.55);   // 4D 1 / r^3 falloff!
+    let diff_p = max(dot(nf4, lp_dir), 0.0) * att4 * (1.35 + pulse * 0.85 + beat_hit * 0.75);
+    let h_p    = normalize(lp_dir + v4);
+    let sp_p0  = max(dot(nf4, h_p), 0.0);
+    let sp_p2  = sp_p0 * sp_p0;
+    let sp_p4  = sp_p2 * sp_p2;
+    let spec_p = sp_p4 * sp_p4 * sp_p4 * att4 * (1.6 + pulse * 0.9);
+
+    // Combine pure 4D illumination into linear RGB `tint`.
+    let c_gold = vec3(1.0, 0.76, 0.36);
+    let c_cyan = vec3(0.22, 0.74, 1.0);
+    let c_rose = vec3(1.0, 0.36, 0.72);
+
+    let lit4 = vec3(0.03, 0.04, 0.08)
+             + c_gold * (diff_a * 0.85 + spec_a * 1.45)
+             + c_cyan * (diff_b * 0.72 + spec_b * 1.15)
+             + c_rose * (diff_p * 1.15 + spec_p * 1.40);
+
+    // 4D -> 3D perspective projection, elevated above the mirror sea.
+    let w_proj = (depth4 * 0.88) / max(depth4 - p4.w, 0.55);
+    position   = p4.xyz * (w_proj * scale) + vec3(0.0, 0.35 + 0.18 * sin(t * 0.42), 0.0);
+
+    // Pass pure 4D lighting in `tint`, and 4D Fresnel in `size`.
+    tint = lit4;
+    size = fr4;
+  }
+}
