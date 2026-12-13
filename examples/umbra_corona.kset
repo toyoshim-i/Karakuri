@@ -1,0 +1,4 @@
+{"t":"set","id":"umbra_corona","v":1}
+{"t":"part","layer":"L1","path":"umbra.kir"}
+{"t":"part","layer":"L4","path":"corona.kir"}
+{"t":"seed","stream":"L1","value":7}

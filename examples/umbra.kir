@@ -1,0 +1,57 @@
+// 64 rows of faceted blades, 8 rows for the eclipse, then 2048 sparks.
+// Each tile uses four triangles that share a raised center.
+proc Umbra {
+ kind L1
+ topology triangles
+ capacity [61440, 61440] = 61440
+ param aperture : float [0.0, 1.0] = 0.48
+ param torque : float [0.0, 2.0] = 1.0
+ emit position, tint, uv
+ element {
+   let k = float(seed);
+   let tile = floor(k / 12.0);
+   let row = floor(tile / 64.0);
+   let col = mod(tile, 64.0);
+   let side = mod(floor(k / 3.0), 4.0);
+   let corner = mod(k, 3.0);
+   let peak = step(1.5, corner);
+   let b = mod(side + corner, 4.0);
+   let x = (step(0.5,b) - step(2.5,b) - 0.5) * (1.0 - peak);
+   let y = (step(1.5,b) - 0.5) * (1.0 - peak);
+   let f = (row + 0.5 + y) / 64.0;
+   let ang = (col + 0.5 + x) * 0.09817477;
+   let pulse = 0.5 + 0.5 * sin(t * 0.84);
+   let wave = sin(ang * 5.0 + f * 9.0 - t * 1.3);
+   let h = hash1(uint(tile));
+   let q = hash1(uint(col));
+   let r = 0.74 + aperture + pulse * 0.76 + f * 5.5 + wave * 0.29 + q * 0.18;
+   let a = ang + t * 0.24 + torque * (f * 2.3 + wave * 0.13 + sin(t * 0.62 + f * 6.0) * 0.34);
+   let z = 6.3 - f * 5.4 + wave * 0.78 - peak * (0.08 + h * 0.32) - q * 0.48;
+   let shine = pow(max(0.0, cos(a * 2.0 + side * 1.63 + h * 1.4 + f * 4.0)), 8.0);
+   let fire = exp(-f * 13.0) + 0.75 * pow(max(0.0,cos(f * 22.0 - t * 2.4 + ang * 3.0)), 32.0);
+   let gold = vec3(2.8,0.39,0.038);
+   let steel = vec3(0.28,0.63,0.95);
+   position = vec3(r * cos(a), r * sin(a), z);
+   tint = (vec3(0.007,0.012,0.024) + steel * shine * (0.12 + h * h) + gold * fire * (0.12 + h * h)) * (1.0 - f * 0.93);
+   uv = vec2(peak,fire);
+   if (row >= 64.0) {
+     let g = (row - 64.0 + 0.5 + y) / 8.0;
+     let d = g * 18.0;
+     position = vec3(cos(ang) * d, sin(ang) * d, 10.0);
+     tint = vec3(0.0);
+     uv = vec2(-1.0 - d, ang);
+   }
+   if (row >= 72.0) {
+     let key = uint(floor(k / 3.0));
+     let rnd = hash3(key);
+     let life = fract(rnd.x + t * (0.13 + rnd.z * 0.2));
+     let spin = rnd.y * 6.283185 + life * 1.45 + t * 0.31;
+     let len = 0.016 + 0.21 * pow(rnd.z,6.0);
+     let px = 1.15 + life * (1.8 + rnd.z * 2.0) + (corner - 1.0) * len;
+     let py = (step(0.5,corner) - peak) * 0.022 + (corner - 1.0) * len * 1.6;
+     position = rot_z(vec3(px,py,6.0 - life * 5.1),spin);
+     tint = vec3(4.0,1.38,0.24) * sin(life * 3.14159) * (0.15 + rnd.z);
+     uv = vec2(1.0,0.0);
+   }
+ }
+}
